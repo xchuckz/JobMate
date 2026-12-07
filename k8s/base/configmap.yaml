@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: career-config
+  namespace: career-platform
+data:
+  DATABASE_URL: "postgresql://postgres:postgrespassword@postgres:5432/career_platform"
+  REDIS_URL: "redis://valkey:6379/0"
+  RESUME_SERVICE_URL: "http://resume-service:8001"
+  INTERVIEW_SERVICE_URL: "http://interview-service:8002"
+  ALLOWED_ORIGIN: "http://localhost,http://localhost:80"
+  LLM_PROVIDER_ORDER: "gemini,groq,openrouter,ollama,mock"

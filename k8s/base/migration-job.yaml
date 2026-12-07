@@ -1,0 +1,21 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-migration-and-seed
+  namespace: career-platform
+spec:
+  template:
+    metadata:
+      labels:
+        app: db-migration
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: migrate-and-seed
+          image: ghcr.io/career-platform/api:latest
+          command: ["python", "-m", "services.api.seed"]
+          envFrom:
+            - configMapRef:
+                name: career-config
+            - secretRef:
+                name: career-secrets

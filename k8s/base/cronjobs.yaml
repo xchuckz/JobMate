@@ -1,0 +1,23 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cleanup-expired-tokens
+  namespace: career-platform
+spec:
+  schedule: "0 2 * * *"  # Daily at 2 AM
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: token-cleanup
+              image: ghcr.io/career-platform/worker:latest
+              command: ["python", "-c", "from services.worker.tasks import task_cleanup_expired_tokens; print(task_cleanup_expired_tokens())"]
+              envFrom:
+                - configMapRef:
+                    name: career-config
+                - secretRef:
+                    name: career-secrets

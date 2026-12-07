@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: career-platform
+
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - secrets.yaml
+  - postgres.yaml
+  - valkey.yaml
+  - api.yaml
+  - resume-service.yaml
+  - interview-service.yaml
+  - worker.yaml
+  - web.yaml
+  - hpa-interview.yaml
+  - migration-job.yaml
+  - cronjobs.yaml
+  - network-policies.yaml
+  - traefik-ingress.yaml
