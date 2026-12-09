@@ -6,6 +6,7 @@ from ..routers.auth import get_current_user
 
 router = APIRouter(prefix="/jobs", tags=["Background Jobs"])
 
+
 @router.get("/{job_id}")
 def get_job_status(job_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """
@@ -25,5 +26,5 @@ def get_job_status(job_id: str, user: User = Depends(get_current_user), db: Sess
         "error": job.error,
         "attempts": job.attempts,
         "created_at": job.created_at,
-        "updated_at": job.updated_at
+        "updated_at": job.updated_at,
     }

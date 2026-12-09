@@ -2,30 +2,44 @@ import datetime
 import os
 import sys
 import logging
-from typing import Dict, Any
+from typing import Dict
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 from services.api.database import SessionLocal
-from services.api.models import JobRecord, Resume, JobDescription, Analysis, InterviewSession, RefreshToken
+from services.api.models import (
+    JobRecord,
+    Resume,
+    JobDescription,
+    Analysis,
+    InterviewSession,
+    RefreshToken,
+)
 from services.worker.celery_app import celery_app
 
 # Resume service logic
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "resume-service")))
 try:
-    from parser import validate_magic_bytes, extract_text_from_bytes, parse_resume_sections
+    from parser import (
+        validate_magic_bytes,
+        extract_text_from_bytes,
+        parse_resume_sections,
+    )
     from matcher import calculate_match_score
-    from exporter import export_resume_to_docx, export_resume_to_html
 except ImportError:
     pass
 
 # Interview service logic
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "interview-service")))
+sys.path.insert(
+    0,
+    os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "interview-service")),
+)
 try:
     from summary import compute_session_summary
 except ImportError:
     pass
 
 logger = logging.getLogger("worker_tasks")
+
 
 def update_job_status(db, job_id: str, status: str, result: Dict = None, error: str = None):
     job = db.query(JobRecord).filter(JobRecord.id == job_id).first()
@@ -37,6 +51,7 @@ def update_job_status(db, job_id: str, status: str, result: Dict = None, error: 
         if error is not None:
             job.error = error
         db.commit()
+
 
 @celery_app.task(bind=True, max_retries=3)
 def task_parse_resume(self, job_id: str, file_bytes_hex: str, filename: str, user_id: str):
@@ -58,7 +73,7 @@ def task_parse_resume(self, job_id: str, file_bytes_hex: str, filename: str, use
             label=filename,
             file_blob=filename,
             raw_text=raw_text,
-            parsed=parsed
+            parsed=parsed,
         )
         db.add(resume)
         db.commit()
@@ -72,11 +87,12 @@ def task_parse_resume(self, job_id: str, file_bytes_hex: str, filename: str, use
         db.rollback()
         update_job_status(db, job_id, "failed", error=str(exc))
         try:
-            self.retry(exc=exc, countdown=2 ** self.request.retries)
+            self.retry(exc=exc, countdown=2**self.request.retries)
         except Exception:
             pass
     finally:
         db.close()
+
 
 @celery_app.task(bind=True, max_retries=3)
 def task_analyze_jd(self, job_id: str, resume_id: str, jd_id: str, user_id: str):
@@ -97,7 +113,7 @@ def task_analyze_jd(self, job_id: str, resume_id: str, jd_id: str, user_id: str)
             resume_text=resume.raw_text or "",
             required_jd_skills=jd.parsed.get("required_skills", []),
             preferred_jd_skills=jd.parsed.get("preferred_skills", []),
-            jd_text=jd.raw_text
+            jd_text=jd.raw_text,
         )
 
         analysis = Analysis(
@@ -105,7 +121,7 @@ def task_analyze_jd(self, job_id: str, resume_id: str, jd_id: str, user_id: str)
             jd_id=jd.id,
             score=match_res["score"],
             breakdown=match_res["breakdown"],
-            missing_skills=match_res["missing_skills"]
+            missing_skills=match_res["missing_skills"],
         )
         db.add(analysis)
         db.commit()
@@ -118,11 +134,12 @@ def task_analyze_jd(self, job_id: str, resume_id: str, jd_id: str, user_id: str)
         db.rollback()
         update_job_status(db, job_id, "failed", error=str(exc))
         try:
-            self.retry(exc=exc, countdown=2 ** self.request.retries)
+            self.retry(exc=exc, countdown=2**self.request.retries)
         except Exception:
             pass
     finally:
         db.close()
+
 
 @celery_app.task(bind=True, max_retries=3)
 def task_generate_summary(self, job_id: str, session_id: str, user_id: str):
@@ -132,16 +149,18 @@ def task_generate_summary(self, job_id: str, session_id: str, user_id: str):
     db = SessionLocal()
     try:
         update_job_status(db, job_id, "running")
-        session = db.query(InterviewSession).filter(
-            InterviewSession.id == session_id,
-            InterviewSession.user_id == user_id
-        ).first()
+        session = (
+            db.query(InterviewSession)
+            .filter(InterviewSession.id == session_id, InterviewSession.user_id == user_id)
+            .first()
+        )
         if not session:
             raise ValueError("Session not found")
 
         turns_data = [
             {"question_meta": t.question_meta, "score": t.score, "feedback": t.feedback}
-            for t in session.turns if t.score
+            for t in session.turns
+            if t.score
         ]
         summary = compute_session_summary(turns_data)
         session.status = "completed"
@@ -156,11 +175,12 @@ def task_generate_summary(self, job_id: str, session_id: str, user_id: str):
         db.rollback()
         update_job_status(db, job_id, "failed", error=str(exc))
         try:
-            self.retry(exc=exc, countdown=2 ** self.request.retries)
+            self.retry(exc=exc, countdown=2**self.request.retries)
         except Exception:
             pass
     finally:
         db.close()
+
 
 @celery_app.task
 def task_cleanup_expired_tokens():
@@ -170,9 +190,9 @@ def task_cleanup_expired_tokens():
     db = SessionLocal()
     try:
         now = datetime.datetime.now(datetime.timezone.utc)
-        deleted = db.query(RefreshToken).filter(
-            (RefreshToken.expires_at < now) | (RefreshToken.revoked == True)
-        ).delete()
+        deleted = (
+            db.query(RefreshToken).filter((RefreshToken.expires_at < now) | (RefreshToken.revoked.is_(True))).delete()
+        )
         db.commit()
         return {"purged_tokens_count": deleted}
     finally:

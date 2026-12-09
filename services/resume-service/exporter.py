@@ -5,6 +5,7 @@ from docx.shared import Inches, Pt, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from typing import Dict, Any
 
+
 def export_resume_to_docx(resume_data: Dict[str, Any]) -> bytes:
     """
     FR-RES-13: Export tailored resume as DOCX using a single-column, ATS-friendly template.
@@ -98,7 +99,7 @@ def export_resume_to_docx(resume_data: Dict[str, Any]) -> bytes:
                 r_dates.font.color.rgb = RGBColor(100, 116, 139)
 
             for bullet in exp.get("bullets", []):
-                bp = doc.add_paragraph(style='List Bullet')
+                bp = doc.add_paragraph(style="List Bullet")
                 bp.paragraph_format.space_before = Pt(1)
                 bp.paragraph_format.space_after = Pt(1)
                 rb = bp.add_run(bullet)
@@ -125,7 +126,7 @@ def export_resume_to_docx(resume_data: Dict[str, Any]) -> bytes:
         for proj in projects:
             pname = proj.get("name", "")
             pdesc = proj.get("description", "")
-            p = doc.add_paragraph(style='List Bullet')
+            p = doc.add_paragraph(style="List Bullet")
             rb = p.add_run(f"{pname}: {pdesc}" if pname else pdesc)
             rb.font.name = "Arial"
             rb.font.size = Pt(10)
@@ -133,6 +134,7 @@ def export_resume_to_docx(resume_data: Dict[str, Any]) -> bytes:
     out = io.BytesIO()
     doc.save(out)
     return out.getvalue()
+
 
 def export_resume_to_html(resume_data: Dict[str, Any]) -> str:
     """
@@ -268,6 +270,7 @@ def export_resume_to_pdf(resume_data: Dict[str, Any]) -> bytes:
     html_str = export_resume_to_html(resume_data)
     try:
         from weasyprint import HTML
+
         return HTML(string=html_str).write_pdf()
     except Exception:
         pass
@@ -277,7 +280,7 @@ def export_resume_to_pdf(resume_data: Dict[str, Any]) -> bytes:
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
     from reportlab.lib.units import inch
     from reportlab.lib import colors
-    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, HRFlowable
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, HRFlowable
     from reportlab.lib.enums import TA_CENTER
 
     buf = io.BytesIO()
@@ -353,7 +356,11 @@ def export_resume_to_pdf(resume_data: Dict[str, Any]) -> bytes:
     name = html_lib.escape(contact.get("name", "Candidate"))
     contact_parts = [
         html_lib.escape(p)
-        for p in [contact.get("email", ""), contact.get("phone", ""), contact.get("location", "")]
+        for p in [
+            contact.get("email", ""),
+            contact.get("phone", ""),
+            contact.get("location", ""),
+        ]
         if p
     ]
 
@@ -365,19 +372,40 @@ def export_resume_to_pdf(resume_data: Dict[str, Any]) -> bytes:
     summary = resume_data.get("summary", "")
     if summary:
         story.append(Paragraph("PROFESSIONAL SUMMARY", section_style))
-        story.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#94a3b8"), spaceAfter=4))
+        story.append(
+            HRFlowable(
+                width="100%",
+                thickness=0.5,
+                color=colors.HexColor("#94a3b8"),
+                spaceAfter=4,
+            )
+        )
         story.append(Paragraph(html_lib.escape(summary), body_style))
 
     skills = resume_data.get("skills", [])
     if skills:
         story.append(Paragraph("TECHNICAL SKILLS", section_style))
-        story.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#94a3b8"), spaceAfter=4))
+        story.append(
+            HRFlowable(
+                width="100%",
+                thickness=0.5,
+                color=colors.HexColor("#94a3b8"),
+                spaceAfter=4,
+            )
+        )
         story.append(Paragraph(html_lib.escape(", ".join(str(s) for s in skills)), body_style))
 
     experience = resume_data.get("experience", [])
     if experience:
         story.append(Paragraph("PROFESSIONAL EXPERIENCE", section_style))
-        story.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#94a3b8"), spaceAfter=4))
+        story.append(
+            HRFlowable(
+                width="100%",
+                thickness=0.5,
+                color=colors.HexColor("#94a3b8"),
+                spaceAfter=4,
+            )
+        )
         for exp in experience:
             title = html_lib.escape(exp.get("title", ""))
             org = html_lib.escape(exp.get("organisation", ""))
@@ -392,7 +420,14 @@ def export_resume_to_pdf(resume_data: Dict[str, Any]) -> bytes:
     education = resume_data.get("education", [])
     if education:
         story.append(Paragraph("EDUCATION", section_style))
-        story.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#94a3b8"), spaceAfter=4))
+        story.append(
+            HRFlowable(
+                width="100%",
+                thickness=0.5,
+                color=colors.HexColor("#94a3b8"),
+                spaceAfter=4,
+            )
+        )
         for edu in education:
             deg = html_lib.escape(edu.get("degree", ""))
             inst = html_lib.escape(edu.get("institution", ""))
@@ -403,11 +438,23 @@ def export_resume_to_pdf(resume_data: Dict[str, Any]) -> bytes:
     projects = resume_data.get("projects", [])
     if projects:
         story.append(Paragraph("KEY PROJECTS", section_style))
-        story.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#94a3b8"), spaceAfter=4))
+        story.append(
+            HRFlowable(
+                width="100%",
+                thickness=0.5,
+                color=colors.HexColor("#94a3b8"),
+                spaceAfter=4,
+            )
+        )
         for proj in projects:
             pname = html_lib.escape(proj.get("name", ""))
             pdesc = html_lib.escape(proj.get("description", ""))
-            story.append(Paragraph(f"• <b>{pname}:</b> {pdesc}" if pname else f"• {pdesc}", bullet_style))
+            story.append(
+                Paragraph(
+                    f"• <b>{pname}:</b> {pdesc}" if pname else f"• {pdesc}",
+                    bullet_style,
+                )
+            )
 
     doc.build(story)
     return buf.getvalue()

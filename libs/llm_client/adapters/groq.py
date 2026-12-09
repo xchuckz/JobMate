@@ -5,6 +5,7 @@ import asyncio
 from typing import Tuple, Dict, Any, Optional
 from .base import BaseLLMAdapter
 
+
 class GroqAdapter(BaseLLMAdapter):
     def __init__(self, api_key: str, model_name: str = "llama-3.3-70b-versatile"):
         super().__init__("groq", model_name)
@@ -21,22 +22,25 @@ class GroqAdapter(BaseLLMAdapter):
         temperature: float = 0.7,
         timeout: float = 30.0,
         task: str = "",
-        **kwargs
+        **kwargs,
     ) -> Tuple[Dict[str, Any], int]:
         if not self.is_configured():
             raise ValueError("Groq API key is not configured.")
 
         url = "https://api.groq.com/openai/v1/chat/completions"
         messages = [
-            {"role": "system", "content": system_prompt + "\nAlways output valid JSON only."},
-            {"role": "user", "content": prompt}
+            {
+                "role": "system",
+                "content": system_prompt + "\nAlways output valid JSON only.",
+            },
+            {"role": "user", "content": prompt},
         ]
 
         payload = {
             "model": self.model_name,
             "messages": messages,
             "temperature": temperature,
-            "response_format": {"type": "json_object"}
+            "response_format": {"type": "json_object"},
         }
 
         data_bytes = json.dumps(payload).encode("utf-8")
@@ -45,8 +49,8 @@ class GroqAdapter(BaseLLMAdapter):
             data=data_bytes,
             headers={
                 "Content-Type": "application/json",
-                "Authorization": f"Bearer {self.api_key}"
-            }
+                "Authorization": f"Bearer {self.api_key}",
+            },
         )
 
         def _do_request():
@@ -60,7 +64,7 @@ class GroqAdapter(BaseLLMAdapter):
         choices = res.get("choices", [])
         if not choices:
             raise RuntimeError(f"Groq returned no choices: {res}")
-        
+
         content = choices[0].get("message", {}).get("content", "")
         clean_text = content.strip()
         if clean_text.startswith("```json"):

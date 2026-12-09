@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
 from typing import Tuple, Dict, Any, Optional
 
+
 class BaseLLMAdapter(ABC):
     def __init__(self, name: str, model_name: str):
         self.name = name
@@ -19,7 +20,7 @@ class BaseLLMAdapter(ABC):
         schema: Optional[Dict[str, Any]] = None,
         temperature: float = 0.7,
         timeout: float = 30.0,
-        task: str = ""
+        task: str = "",
     ) -> Tuple[Dict[str, Any], int]:
         """
         Execute request against the provider.

@@ -5,6 +5,7 @@ import asyncio
 from typing import Tuple, Dict, Any, Optional
 from .base import BaseLLMAdapter
 
+
 class OllamaAdapter(BaseLLMAdapter):
     def __init__(self, base_url: str = "http://localhost:11434", model_name: str = "llama3.2"):
         super().__init__("ollama", model_name)
@@ -13,6 +14,7 @@ class OllamaAdapter(BaseLLMAdapter):
     def is_configured(self) -> bool:
         # Only configured if OLLAMA_ENABLED=true or OLLAMA_API_KEY / host explicitly enabled
         import os
+
         return os.getenv("OLLAMA_ENABLED", "false").lower() in ("true", "1", "yes")
 
     async def generate(
@@ -23,7 +25,7 @@ class OllamaAdapter(BaseLLMAdapter):
         temperature: float = 0.7,
         timeout: float = 30.0,
         task: str = "",
-        **kwargs
+        **kwargs,
     ) -> Tuple[Dict[str, Any], int]:
         url = f"{self.base_url}/api/generate"
         payload = {
@@ -32,15 +34,11 @@ class OllamaAdapter(BaseLLMAdapter):
             "system": system_prompt + "\nOutput strictly valid JSON.",
             "stream": False,
             "format": "json",
-            "options": {"temperature": temperature}
+            "options": {"temperature": temperature},
         }
 
         data_bytes = json.dumps(payload).encode("utf-8")
-        req = urllib.request.Request(
-            url,
-            data=data_bytes,
-            headers={"Content-Type": "application/json"}
-        )
+        req = urllib.request.Request(url, data=data_bytes, headers={"Content-Type": "application/json"})
 
         def _do_request():
             with urllib.request.urlopen(req, timeout=timeout) as resp:

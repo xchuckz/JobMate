@@ -2,17 +2,29 @@ import datetime
 from fastapi import APIRouter, Depends, HTTPException, status, Request, Response
 from sqlalchemy.orm import Session
 from ..database import get_db
-from ..models import User, RefreshToken, generate_uuid
-from ..schemas import UserRegisterRequest, UserLoginRequest, UserProfileUpdate, UserResponse, TokenResponse
+from ..models import User, RefreshToken
+from ..schemas import (
+    UserRegisterRequest,
+    UserLoginRequest,
+    UserProfileUpdate,
+    UserResponse,
+    TokenResponse,
+)
 from ..security import (
-    hash_password, verify_password, create_access_token,
-    generate_refresh_token, hash_token, decode_access_token, security_bearer
+    hash_password,
+    verify_password,
+    create_access_token,
+    generate_refresh_token,
+    hash_token,
+    decode_access_token,
+    security_bearer,
 )
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 # In-memory IP attempt counter for login rate limiting (FR-AUTH-6: 5 attempts/min)
 _login_attempts: dict[str, list[float]] = {}
+
 
 def check_login_rate_limit(request: Request):
     client_ip = request.client.host if request.client else "127.0.0.1"
@@ -24,11 +36,12 @@ def check_login_rate_limit(request: Request):
     if len(attempts) >= 5:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many login attempts. Please wait 1 minute before trying again."
+            detail="Too many login attempts. Please wait 1 minute before trying again.",
         )
     _login_attempts[client_ip].append(now)
 
-def get_current_user(credentials = Depends(security_bearer), db: Session = Depends(get_db)) -> User:
+
+def get_current_user(credentials=Depends(security_bearer), db: Session = Depends(get_db)) -> User:
     if not credentials:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
     payload = decode_access_token(credentials.credentials)
@@ -37,6 +50,7 @@ def get_current_user(credentials = Depends(security_bearer), db: Session = Depen
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
     return user
+
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
 def register(req: UserRegisterRequest, response: Response, db: Session = Depends(get_db)):
@@ -48,7 +62,11 @@ def register(req: UserRegisterRequest, response: Response, db: Session = Depends
     user = User(
         email=req.email.lower(),
         password_hash=hash_password(req.password),
-        profile={"target_roles": [], "experience_level": "Mid-Level", "preferred_technologies": []}
+        profile={
+            "target_roles": [],
+            "experience_level": "Mid-Level",
+            "preferred_technologies": [],
+        },
     )
     db.add(user)
     db.commit()
@@ -58,11 +76,7 @@ def register(req: UserRegisterRequest, response: Response, db: Session = Depends
     access_token = create_access_token(user.id, user.email, user.is_operator)
     raw_refresh, token_hash, expires_at = generate_refresh_token()
 
-    rt_record = RefreshToken(
-        user_id=user.id,
-        token_hash=token_hash,
-        expires_at=expires_at
-    )
+    rt_record = RefreshToken(user_id=user.id, token_hash=token_hash, expires_at=expires_at)
     db.add(rt_record)
     db.commit()
 
@@ -72,17 +86,23 @@ def register(req: UserRegisterRequest, response: Response, db: Session = Depends
         httponly=True,
         secure=False,  # Set to True in production HTTPS
         samesite="lax",
-        max_age=7 * 24 * 3600
+        max_age=7 * 24 * 3600,
     )
 
     return TokenResponse(
         access_token=access_token,
         token_type="bearer",
-        user=UserResponse.model_validate(user)
+        user=UserResponse.model_validate(user),
     )
 
+
 @router.post("/login", response_model=TokenResponse)
-def login(req: UserLoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
+def login(
+    req: UserLoginRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
     check_login_rate_limit(request)
 
     user = db.query(User).filter(User.email == req.email.lower()).first()
@@ -92,11 +112,7 @@ def login(req: UserLoginRequest, request: Request, response: Response, db: Sessi
     access_token = create_access_token(user.id, user.email, user.is_operator)
     raw_refresh, token_hash, expires_at = generate_refresh_token()
 
-    rt_record = RefreshToken(
-        user_id=user.id,
-        token_hash=token_hash,
-        expires_at=expires_at
-    )
+    rt_record = RefreshToken(user_id=user.id, token_hash=token_hash, expires_at=expires_at)
     db.add(rt_record)
     db.commit()
 
@@ -106,14 +122,15 @@ def login(req: UserLoginRequest, request: Request, response: Response, db: Sessi
         httponly=True,
         secure=False,
         samesite="lax",
-        max_age=7 * 24 * 3600
+        max_age=7 * 24 * 3600,
     )
 
     return TokenResponse(
         access_token=access_token,
         token_type="bearer",
-        user=UserResponse.model_validate(user)
+        user=UserResponse.model_validate(user),
     )
+
 
 @router.post("/refresh", response_model=TokenResponse)
 def refresh_token(request: Request, response: Response, db: Session = Depends(get_db)):
@@ -122,10 +139,7 @@ def refresh_token(request: Request, response: Response, db: Session = Depends(ge
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing refresh token")
 
     token_hash = hash_token(raw_refresh)
-    rt = db.query(RefreshToken).filter(
-        RefreshToken.token_hash == token_hash,
-        RefreshToken.revoked == False
-    ).first()
+    rt = db.query(RefreshToken).filter(RefreshToken.token_hash == token_hash, RefreshToken.revoked.is_(False)).first()
 
     if not rt:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token")
@@ -140,11 +154,7 @@ def refresh_token(request: Request, response: Response, db: Session = Depends(ge
     rt.revoked = True
     user = rt.user
     new_raw_refresh, new_token_hash, new_expires_at = generate_refresh_token()
-    new_rt = RefreshToken(
-        user_id=user.id,
-        token_hash=new_token_hash,
-        expires_at=new_expires_at
-    )
+    new_rt = RefreshToken(user_id=user.id, token_hash=new_token_hash, expires_at=new_expires_at)
     db.add(new_rt)
     db.commit()
 
@@ -154,15 +164,16 @@ def refresh_token(request: Request, response: Response, db: Session = Depends(ge
         httponly=True,
         secure=False,
         samesite="lax",
-        max_age=7 * 24 * 3600
+        max_age=7 * 24 * 3600,
     )
 
     access_token = create_access_token(user.id, user.email, user.is_operator)
     return TokenResponse(
         access_token=access_token,
         token_type="bearer",
-        user=UserResponse.model_validate(user)
+        user=UserResponse.model_validate(user),
     )
+
 
 @router.post("/logout")
 def logout(request: Request, response: Response, db: Session = Depends(get_db)):
@@ -178,12 +189,18 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
     response.delete_cookie("refresh_token")
     return {"message": "Logged out successfully"}
 
+
 @router.get("/me", response_model=UserResponse)
 def get_me(user: User = Depends(get_current_user)):
     return UserResponse.model_validate(user)
 
+
 @router.patch("/me", response_model=UserResponse)
-def update_profile(profile_data: UserProfileUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def update_profile(
+    profile_data: UserProfileUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     # FR-AUTH-4: Set target roles, experience level, preferred technologies
     curr_profile = dict(user.profile or {})
     if profile_data.target_roles is not None:
@@ -198,8 +215,13 @@ def update_profile(profile_data: UserProfileUpdate, user: User = Depends(get_cur
     db.refresh(user)
     return UserResponse.model_validate(user)
 
+
 @router.delete("/me")
-def delete_account(response: Response, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def delete_account(
+    response: Response,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     # FR-AUTH-5: Deletes user and all related data in one transaction via ON DELETE CASCADE
     db.delete(user)
     db.commit()

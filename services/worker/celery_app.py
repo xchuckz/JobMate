@@ -3,11 +3,7 @@ from celery import Celery
 
 REDIS_URL = os.getenv("REDIS_URL", os.getenv("VALKEY_URL", "redis://localhost:6379/0"))
 
-celery_app = Celery(
-    "career_worker",
-    broker=REDIS_URL,
-    backend=REDIS_URL
-)
+celery_app = Celery("career_worker", broker=REDIS_URL, backend=REDIS_URL)
 
 celery_app.conf.update(
     task_serializer="json",
@@ -22,6 +18,6 @@ celery_app.conf.update(
         "services.worker.tasks.task_parse_resume": {"queue": "resumes"},
         "services.worker.tasks.task_analyze_jd": {"queue": "analyses"},
         "services.worker.tasks.task_export_resume": {"queue": "exports"},
-        "services.worker.tasks.task_generate_summary": {"queue": "summaries"}
-    }
+        "services.worker.tasks.task_generate_summary": {"queue": "summaries"},
+    },
 )

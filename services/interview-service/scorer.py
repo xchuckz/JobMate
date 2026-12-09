@@ -1,17 +1,18 @@
 import os
 import sys
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, BASE_DIR)
 from libs.llm_client import default_llm_client, wrap_user_data
+
 
 async def score_candidate_answer(
     question_text: str,
     answer_text: str,
     mode: str = "mixed",
     difficulty: str = "medium",
-    has_prior_followup: bool = False
+    has_prior_followup: bool = False,
 ) -> Dict[str, Any]:
     """
     FR-INT-5: Score each answer 0-5 on:
@@ -59,7 +60,10 @@ async def score_candidate_answer(
     followup = None
     if not has_prior_followup:
         if overall <= 2.5 or char_len < 100:
-            followup = res.get("followup_question") or "Could you elaborate on the technical tradeoffs or give a specific concrete example from your experience?"
+            followup = (
+                res.get("followup_question")
+                or "Could you elaborate on the technical tradeoffs or give a specific concrete example from your experience?"
+            )
 
     return {
         "scores": {
@@ -67,12 +71,15 @@ async def score_candidate_answer(
             "correctness_or_star": correctness_or_star,
             "depth": depth,
             "clarity": clarity,
-            "overall": overall
+            "overall": overall,
         },
         "strengths": res.get("strengths", ["Addressed the core concept"]),
         "improvements": res.get("improvements", ["Provide more quantitative detail"]),
-        "model_answer_outline": res.get("model_answer_outline", "A strong response outlines the mechanism and real-world considerations."),
+        "model_answer_outline": res.get(
+            "model_answer_outline",
+            "A strong response outlines the mechanism and real-world considerations.",
+        ),
         "model_answer_disclaimer": "AI-generated guidance, never an official answer",
         "followup_question": followup,
-        "is_followup_triggered": bool(followup)
+        "is_followup_triggered": bool(followup),
     }

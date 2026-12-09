@@ -161,11 +161,13 @@ pytest -v -s
    pip install -r requirements.txt
    ```
 
-3. **Initialize Database & Seed Data:**
+3. **Configure Environment & Seed Data:**
    ```bash
+   cp .env.example .env
+   # Edit .env with your own JWT_SECRET, POSTGRES_PASSWORD, and optional LLM API keys
    python -m services.api.seed
    ```
-   *Seeds `data/skills.json` (560 skills), `data/question_bank.json` (284 questions), demo user (`demo@careerplatform.dev` / `DemoCandidate123!`), and operator user (`operator@careerplatform.dev` / `OperatorPass123!`).*
+   *Seeds `data/skills.json` (560 skills) and `data/question_bank.json` (284 questions), plus any demo/operator users configured in `.env`.*
 
 4. **Start Backend Services:**
    ```bash

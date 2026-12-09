@@ -143,30 +143,6 @@ export default function AuthView({ onAuthSuccess }) {
           </button>
         </div>
 
-        {/* Quick Demo Logins Helper */}
-        <div style={{ marginTop: 28, borderTop: '1px solid var(--border-color)', paddingTop: 16 }}>
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600, textAlign: 'center', marginBottom: 10 }}>
-            Quick Demo Accounts
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            <button
-              type="button"
-              onClick={() => fillQuickDemo('demo@careerplatform.dev', 'DemoCandidate123!')}
-              className="btn-secondary"
-              style={{ fontSize: '0.75rem', padding: '6px 8px' }}
-            >
-              Candidate Demo
-            </button>
-            <button
-              type="button"
-              onClick={() => fillQuickDemo('operator@careerplatform.dev', 'OperatorPass123!')}
-              className="btn-secondary"
-              style={{ fontSize: '0.75rem', padding: '6px 8px' }}
-            >
-              Operator / Admin
-            </button>
-          </div>
-        </div>
       </div>
     </div>
   );

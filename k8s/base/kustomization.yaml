@@ -6,7 +6,7 @@ namespace: career-platform
 resources:
   - namespace.yaml
   - configmap.yaml
-  - secrets.yaml
+  - secrets.example.yaml
   - postgres.yaml
   - valkey.yaml
   - api.yaml

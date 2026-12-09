@@ -1,14 +1,21 @@
-import os
-import sys
-from fastapi import FastAPI, Request, status
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
 
 from .config import settings
 from .database import Base, engine, SessionLocal
 from .seed import seed_database
-from .routers import auth, applications, dashboard, jobs, questions, resumes, interviews, ops
+from .routers import (
+    auth,
+    applications,
+    dashboard,
+    jobs,
+    questions,
+    resumes,
+    interviews,
+    ops,
+)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -22,6 +29,7 @@ async def lifespan(app: FastAPI):
     yield
     # Shutdown logic if any
 
+
 app = FastAPI(
     title="Career Platform Gateway API",
     description="Unified API gateway for Resume Tailoring, Job Analysis, AI Mock Interviews, and Application Tracking",
@@ -29,7 +37,7 @@ app = FastAPI(
     docs_url="/api/docs",
     redoc_url="/api/redoc",
     openapi_url="/api/openapi.json",
-    lifespan=lifespan
+    lifespan=lifespan,
 )
 
 # CORS Configuration
@@ -53,11 +61,12 @@ app.include_router(resumes.router, prefix=API_V1_PREFIX)
 app.include_router(interviews.router, prefix=API_V1_PREFIX)
 app.include_router(ops.router)  # /healthz, /readyz, /metrics
 
+
 @app.get("/")
 def root():
     return {
         "service": "Career Platform Gateway API",
         "version": "1.0.0",
         "status": "operational",
-        "docs": "/api/docs"
+        "docs": "/api/docs",
     }

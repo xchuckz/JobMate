@@ -1,28 +1,50 @@
 import difflib
 import sys
 import os
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException, status, Query, Response
+from fastapi import (
+    FastAPI,
+    UploadFile,
+    File,
+    Response,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 from libs.llm_client import default_llm_client, wrap_user_data
+
 try:
-    from .parser import validate_magic_bytes, extract_text_from_bytes, parse_resume_sections
+    from .parser import (
+        validate_magic_bytes,
+        extract_text_from_bytes,
+        parse_resume_sections,
+    )
     from .matcher import calculate_match_score, taxonomy
     from .rewriter import suggest_bullet_rewrites, generate_tailored_cover_letter
-    from .exporter import export_resume_to_docx, export_resume_to_html, export_resume_to_pdf
+    from .exporter import (
+        export_resume_to_docx,
+        export_resume_to_html,
+        export_resume_to_pdf,
+    )
 except ImportError:
-    from parser import validate_magic_bytes, extract_text_from_bytes, parse_resume_sections
+    from parser import (
+        validate_magic_bytes,
+        extract_text_from_bytes,
+        parse_resume_sections,
+    )
     from matcher import calculate_match_score, taxonomy
     from rewriter import suggest_bullet_rewrites, generate_tailored_cover_letter
-    from exporter import export_resume_to_docx, export_resume_to_html, export_resume_to_pdf
+    from exporter import (
+        export_resume_to_docx,
+        export_resume_to_html,
+        export_resume_to_pdf,
+    )
 
 app = FastAPI(
     title="Resume Service",
     description="Resume parsing, job description analysis, match scoring, bullet rewriting, and ATS export",
-    version="1.0.0"
+    version="1.0.0",
 )
 
 app.add_middleware(
@@ -33,6 +55,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 class AnalyzePayload(BaseModel):
     resume_skills: List[str]
     resume_text: str
@@ -40,10 +63,12 @@ class AnalyzePayload(BaseModel):
     jd_title: str
     jd_text: str = Field(max_length=15000)
 
+
 class RewritePayload(BaseModel):
     bullet_text: str
     job_context: Optional[str] = None
     resume_skills: Optional[List[str]] = None
+
 
 class CoverLetterPayload(BaseModel):
     resume_summary: str
@@ -52,17 +77,21 @@ class CoverLetterPayload(BaseModel):
     role_title: str
     jd_text: str
 
+
 class ExportPayload(BaseModel):
     resume_data: Dict[str, Any]
     format: str = "pdf"  # pdf or docx
+
 
 class DiffPayload(BaseModel):
     original_text: str
     tailored_text: str
 
+
 @app.get("/healthz")
 def healthz():
     return {"status": "ok", "service": "resume-service"}
+
 
 @app.post("/parse")
 async def parse_resume_endpoint(file: UploadFile = File(...)):
@@ -80,8 +109,9 @@ async def parse_resume_endpoint(file: UploadFile = File(...)):
         "file_type": file_type,
         "char_count": len(raw_text),
         "raw_text": raw_text,
-        "parsed": parsed
+        "parsed": parsed,
     }
+
 
 @app.post("/analyze")
 async def analyze_match_endpoint(payload: AnalyzePayload):
@@ -103,7 +133,7 @@ async def analyze_match_endpoint(payload: AnalyzePayload):
             "responsibilities (list of 3 key duties), "
             "seniority (Junior, Mid-Level, Senior, Lead), "
             "keywords (top 15 keywords)."
-        )
+        ),
     )
 
     llm_required = jd_llm_res.get("required_skills", [])
@@ -121,7 +151,7 @@ async def analyze_match_endpoint(payload: AnalyzePayload):
         resume_text=payload.resume_text,
         required_jd_skills=combined_required,
         preferred_jd_skills=combined_preferred,
-        jd_text=payload.jd_text
+        jd_text=payload.jd_text,
     )
 
     match_result["jd_parsed"] = {
@@ -130,10 +160,11 @@ async def analyze_match_endpoint(payload: AnalyzePayload):
         "seniority": jd_llm_res.get("seniority", "Mid-Level"),
         "responsibilities": jd_llm_res.get("responsibilities", []),
         "required_skills": combined_required,
-        "preferred_skills": combined_preferred
+        "preferred_skills": combined_preferred,
     }
 
     return match_result
+
 
 @app.post("/rewrite")
 async def rewrite_endpoint(payload: RewritePayload):
@@ -144,9 +175,10 @@ async def rewrite_endpoint(payload: RewritePayload):
     res = await suggest_bullet_rewrites(
         bullet_text=payload.bullet_text,
         job_context=payload.job_context or "",
-        resume_skills=payload.resume_skills or []
+        resume_skills=payload.resume_skills or [],
     )
     return res
+
 
 @app.post("/cover-letter")
 async def cover_letter_endpoint(payload: CoverLetterPayload):
@@ -163,6 +195,7 @@ async def cover_letter_endpoint(payload: CoverLetterPayload):
         jd_text=payload.jd_text,
     )
 
+
 @app.post("/export")
 def export_endpoint(payload: ExportPayload):
     """
@@ -174,22 +207,23 @@ def export_endpoint(payload: ExportPayload):
         return Response(
             content=docx_bytes,
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            headers={"Content-Disposition": "attachment; filename=Tailored_Resume.docx"}
+            headers={"Content-Disposition": "attachment; filename=Tailored_Resume.docx"},
         )
     elif fmt == "html":
         html_str = export_resume_to_html(payload.resume_data)
         return Response(
             content=html_str.encode("utf-8"),
             media_type="text/html",
-            headers={"Content-Disposition": "attachment; filename=Tailored_Resume.html"}
+            headers={"Content-Disposition": "attachment; filename=Tailored_Resume.html"},
         )
     else:
         pdf_bytes = export_resume_to_pdf(payload.resume_data)
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",
-            headers={"Content-Disposition": "attachment; filename=Tailored_Resume.pdf"}
+            headers={"Content-Disposition": "attachment; filename=Tailored_Resume.pdf"},
         )
+
 
 @app.post("/diff")
 def diff_endpoint(payload: DiffPayload):
@@ -202,13 +236,12 @@ def diff_endpoint(payload: DiffPayload):
 
     diff_blocks = []
     for tag, i1, i2, j1, j2 in matcher.get_opcodes():
-        diff_blocks.append({
-            "tag": tag,  # equal, replace, delete, insert
-            "original": "\n".join(orig_lines[i1:i2]),
-            "tailored": "\n".join(tailor_lines[j1:j2])
-        })
+        diff_blocks.append(
+            {
+                "tag": tag,  # equal, replace, delete, insert
+                "original": "\n".join(orig_lines[i1:i2]),
+                "tailored": "\n".join(tailor_lines[j1:j2]),
+            }
+        )
 
-    return {
-        "ratio": round(matcher.ratio(), 3),
-        "blocks": diff_blocks
-    }
+    return {"ratio": round(matcher.ratio(), 3), "blocks": diff_blocks}

@@ -8,13 +8,13 @@ from typing import Dict, Any, Optional, Type
 from pydantic import BaseModel, ValidationError
 
 from .config import config
-from .sanitizer import strip_contact_info, wrap_user_data, INJECTION_GUARD_SYSTEM_PROMPT
+from .sanitizer import strip_contact_info, INJECTION_GUARD_SYSTEM_PROMPT
 from .cache import (
     compute_cache_key,
     get_cached_response,
     set_cached_response,
     get_daily_requests,
-    increment_daily_requests
+    increment_daily_requests,
 )
 from .adapters.base import BaseLLMAdapter
 from .adapters.gemini import GeminiAdapter
@@ -25,6 +25,7 @@ from .adapters.mock import MockAdapter
 
 logger = logging.getLogger("llm_client")
 
+
 class LLMClient:
     def __init__(self):
         self.adapters: Dict[str, BaseLLMAdapter] = {
@@ -32,7 +33,7 @@ class LLMClient:
             "groq": GroqAdapter(api_key=config.groq_api_key),
             "openrouter": OpenRouterAdapter(api_key=config.openrouter_api_key),
             "ollama": OllamaAdapter(base_url=config.ollama_base_url),
-            "mock": MockAdapter()
+            "mock": MockAdapter(),
         }
 
     async def generate(
@@ -43,7 +44,7 @@ class LLMClient:
         system_prompt: Optional[str] = None,
         temperature: float = 0.7,
         pydantic_model: Optional[Type[BaseModel]] = None,
-        use_cache: bool = True
+        use_cache: bool = True,
     ) -> Dict[str, Any]:
         """
         FR-LLM-1: Main entrypoint.
@@ -82,7 +83,9 @@ class LLMClient:
             limit = config.daily_limits.get(provider_name, 999999)
             current_usage = get_daily_requests(provider_name)
             if current_usage >= (0.90 * limit) and provider_name != "mock":
-                logger.warning(f"Provider {provider_name} reached 90% daily budget ({current_usage}/{limit}), bypassing.")
+                logger.warning(
+                    f"Provider {provider_name} reached 90% daily budget ({current_usage}/{limit}), bypassing."
+                )
                 continue
 
             # Retries per provider (at most 2 retries with jittered backoff, at most 4 attempts total)
@@ -103,7 +106,7 @@ class LLMClient:
                         schema=schema,
                         temperature=temperature,
                         timeout=config.request_timeout_seconds,
-                        task=task
+                        task=task,
                     )
 
                     # Validation (FR-LLM-5)
@@ -121,7 +124,7 @@ class LLMClient:
                                 system_prompt=combined_system,
                                 schema=schema,
                                 temperature=0.1,
-                                timeout=15.0
+                                timeout=15.0,
                             )
                             tokens += rep_tokens
                             validated_obj = pydantic_model.model_validate(repaired_raw)
@@ -135,7 +138,7 @@ class LLMClient:
                         task=task,
                         latency_ms=latency_ms,
                         tokens=tokens,
-                        status="success"
+                        status="success",
                     )
 
                     # Update daily usage counter (FR-LLM-7)
@@ -156,13 +159,18 @@ class LLMClient:
                         task=task,
                         latency_ms=latency_ms,
                         tokens=0,
-                        status=status
+                        status=status,
                     )
                     last_error = e
                     provider_retries += 1
 
                     # Never waste user time retrying non-transient HTTP 4xx auth/bad-request errors
-                    if isinstance(e, urllib.error.HTTPError) and e.code in (400, 401, 403, 404):
+                    if isinstance(e, urllib.error.HTTPError) and e.code in (
+                        400,
+                        401,
+                        403,
+                        404,
+                    ):
                         break
 
                     if provider_retries <= config.max_retries_per_provider:
@@ -177,7 +185,7 @@ class LLMClient:
                 prompt=safe_prompt,
                 system_prompt=combined_system,
                 schema=schema,
-                task=task
+                task=task,
             )
             if pydantic_model:
                 return pydantic_model.model_validate(res).model_dump()
@@ -185,7 +193,15 @@ class LLMClient:
         except Exception:
             raise RuntimeError(f"All LLM providers in fallback chain failed. Last error: {last_error}")
 
-    def _log_usage(self, provider: str, model: str, task: str, latency_ms: int, tokens: int, status: str):
+    def _log_usage(
+        self,
+        provider: str,
+        model: str,
+        task: str,
+        latency_ms: int,
+        tokens: int,
+        status: str,
+    ):
         """
         FR-LLM-6: Log provider, model, task, latency, token counts, and status.
         Never log prompt or resume content.
@@ -197,9 +213,10 @@ class LLMClient:
             "latency_ms": latency_ms,
             "tokens": tokens,
             "status": status,
-            "timestamp": time.time()
+            "timestamp": time.time(),
         }
         logger.info(f"LLM_USAGE: {json.dumps(log_payload)}")
+
 
 # Singleton instance
 default_llm_client = LLMClient()

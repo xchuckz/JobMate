@@ -2,18 +2,29 @@ import sys
 import os
 import json
 import asyncio
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
-from typing import List, Optional, Dict, Any
+from typing import List, Dict, Any
 
 from ..database import get_db
-from ..models import InterviewSession, InterviewTurn, Resume, JobDescription, User, CompanyQuestion, QuestionReport
+from ..models import (
+    InterviewSession,
+    InterviewTurn,
+    Resume,
+    JobDescription,
+    User,
+    CompanyQuestion,
+    QuestionReport,
+)
 from ..schemas import InterviewSessionCreate, AnswerSubmitRequest
 from .auth import get_current_user
 
 # Import interview service logic
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "interview-service")))
+sys.path.insert(
+    0,
+    os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "interview-service")),
+)
 try:
     from generator import generate_interview_question
     from scorer import score_candidate_answer
@@ -23,34 +34,35 @@ except ImportError:
 
 router = APIRouter(prefix="/interviews", tags=["Interview Room"])
 
+
 def _load_db_company_questions(db: Session, user_id: str) -> List[Dict[str, Any]]:
     """Fetch approved community/curated company questions plus this user's own pending reports."""
     rows = db.query(CompanyQuestion).all()
     user_pending_ids = {
-        r.question_id for r in db.query(QuestionReport.question_id).filter(
-            QuestionReport.submitted_by == user_id
-        ).all()
+        r.question_id for r in db.query(QuestionReport.question_id).filter(QuestionReport.submitted_by == user_id).all()
     }
     items = []
     for cq in rows:
         if cq.status != "approved" and cq.id not in user_pending_ids:
             continue
-        items.append({
-            "id": cq.id,
-            "company": cq.company_name,
-            "role": cq.role_name,
-            "round_type": cq.round_type,
-            "topic": cq.topic,
-            "difficulty": cq.difficulty,
-            "text": cq.text,
-            "year_reported": cq.year_reported,
-            "report_count": cq.report_count,
-            "provenance_label": (
-                f"Reported by {cq.report_count} candidates ({cq.year_reported})"
-                if cq.source_type != "generated"
-                else "Predicted from the job description"
-            ),
-        })
+        items.append(
+            {
+                "id": cq.id,
+                "company": cq.company_name,
+                "role": cq.role_name,
+                "round_type": cq.round_type,
+                "topic": cq.topic,
+                "difficulty": cq.difficulty,
+                "text": cq.text,
+                "year_reported": cq.year_reported,
+                "report_count": cq.report_count,
+                "provenance_label": (
+                    f"Reported by {cq.report_count} candidates ({cq.year_reported})"
+                    if cq.source_type != "generated"
+                    else "Predicted from the job description"
+                ),
+            }
+        )
     return items
 
 
@@ -58,7 +70,7 @@ def _load_db_company_questions(db: Session, user_id: str) -> List[Dict[str, Any]
 async def create_interview_session(
     req: InterviewSessionCreate,
     user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     """
     FR-INT-1, FR-INT-2: Start interview session, generate question 1.
@@ -108,7 +120,7 @@ async def create_interview_session(
             "question_count": req.question_count,
             "resume_id": req.resume_id,
             "jd_id": req.jd_id,
-        }
+        },
     )
     db.add(session)
     db.commit()
@@ -122,7 +134,7 @@ async def create_interview_session(
         question_meta=first_q,
         answer=None,
         score={},
-        feedback={}
+        feedback={},
     )
     db.add(turn)
     db.commit()
@@ -140,16 +152,20 @@ async def create_interview_session(
             "id": turn.id,
             "idx": turn.idx,
             "question": turn.question,
-            "question_meta": turn.question_meta
-        }
+            "question_meta": turn.question_meta,
+        },
     }
+
 
 @router.get("")
 def list_interview_sessions(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """FR-INT-8: List user past sessions."""
-    sessions = db.query(InterviewSession).filter(
-        InterviewSession.user_id == user.id
-    ).order_by(InterviewSession.created_at.desc()).all()
+    sessions = (
+        db.query(InterviewSession)
+        .filter(InterviewSession.user_id == user.id)
+        .order_by(InterviewSession.created_at.desc())
+        .all()
+    )
 
     return [
         {
@@ -161,18 +177,24 @@ def list_interview_sessions(user: User = Depends(get_current_user), db: Session 
             "status": s.status,
             "overall_score": s.overall_score,
             "turn_count": len(s.turns),
-            "created_at": s.created_at
+            "created_at": s.created_at,
         }
         for s in sessions
     ]
 
+
 @router.get("/{session_id}")
-def get_interview_session(session_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def get_interview_session(
+    session_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """FR-INT-8: Review past transcripts and summary."""
-    session = db.query(InterviewSession).filter(
-        InterviewSession.id == session_id,
-        InterviewSession.user_id == user.id
-    ).first()
+    session = (
+        db.query(InterviewSession)
+        .filter(InterviewSession.id == session_id, InterviewSession.user_id == user.id)
+        .first()
+    )
     if not session:
         raise HTTPException(status_code=404, detail="Interview session not found")
 
@@ -194,27 +216,29 @@ def get_interview_session(session_id: str, user: User = Depends(get_current_user
                 "question_meta": t.question_meta,
                 "answer": t.answer,
                 "score": t.score,
-                "feedback": t.feedback
+                "feedback": t.feedback,
             }
             for t in session.turns
-        ]
+        ],
     }
+
 
 @router.post("/{session_id}/answer")
 async def submit_answer(
     session_id: str,
     req: AnswerSubmitRequest,
     user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     """
     FR-INT-4, FR-INT-5, FR-INT-6:
     Submit candidate answer (up to 3000 chars), score it 0-5, and return feedback + follow-up or next question.
     """
-    session = db.query(InterviewSession).filter(
-        InterviewSession.id == session_id,
-        InterviewSession.user_id == user.id
-    ).first()
+    session = (
+        db.query(InterviewSession)
+        .filter(InterviewSession.id == session_id, InterviewSession.user_id == user.id)
+        .first()
+    )
     if not session:
         raise HTTPException(status_code=404, detail="Interview session not found")
 
@@ -235,7 +259,7 @@ async def submit_answer(
         answer_text=req.answer,
         mode=session.mode,
         difficulty=session.difficulty,
-        has_prior_followup=is_already_followup
+        has_prior_followup=is_already_followup,
     )
 
     current_turn.answer = req.answer
@@ -244,7 +268,7 @@ async def submit_answer(
         "strengths": score_res["strengths"],
         "improvements": score_res["improvements"],
         "model_answer_outline": score_res["model_answer_outline"],
-        "model_answer_disclaimer": score_res["model_answer_disclaimer"]
+        "model_answer_disclaimer": score_res["model_answer_disclaimer"],
     }
 
     db.commit()
@@ -264,11 +288,11 @@ async def submit_answer(
                 "difficulty": session.difficulty,
                 "source": "llm",
                 "is_followup": True,
-                "provenance_label": "Interviewer Follow-Up (Deeper Inquiry)"
+                "provenance_label": "Interviewer Follow-Up (Deeper Inquiry)",
             },
             answer=None,
             score={},
-            feedback={}
+            feedback={},
         )
         db.add(fu_turn)
         db.commit()
@@ -277,7 +301,7 @@ async def submit_answer(
             "id": fu_turn.id,
             "idx": fu_turn.idx,
             "question": fu_turn.question,
-            "question_meta": fu_turn.question_meta
+            "question_meta": fu_turn.question_meta,
         }
     else:
         # Respect configured session question_count (3 to 10) and preserve linked resume/JD context
@@ -293,7 +317,14 @@ async def submit_answer(
                     resume_data = r.parsed
             jd_text = None
             if meta.get("jd_id"):
-                j = db.query(JobDescription).filter(JobDescription.id == meta["jd_id"], JobDescription.user_id == user.id).first()
+                j = (
+                    db.query(JobDescription)
+                    .filter(
+                        JobDescription.id == meta["jd_id"],
+                        JobDescription.user_id == user.id,
+                    )
+                    .first()
+                )
                 if j:
                     jd_text = j.raw_text
             db_company_qs = _load_db_company_questions(db, user.id)
@@ -317,7 +348,7 @@ async def submit_answer(
                 question_meta=next_q,
                 answer=None,
                 score={},
-                feedback={}
+                feedback={},
             )
             db.add(nq_turn)
             db.commit()
@@ -326,7 +357,7 @@ async def submit_answer(
                 "id": nq_turn.id,
                 "idx": nq_turn.idx,
                 "question": nq_turn.question,
-                "question_meta": nq_turn.question_meta
+                "question_meta": nq_turn.question_meta,
             }
 
     return {
@@ -334,32 +365,33 @@ async def submit_answer(
             "id": current_turn.id,
             "idx": current_turn.idx,
             "score": current_turn.score,
-            "feedback": current_turn.feedback
+            "feedback": current_turn.feedback,
         },
         "is_followup": bool(followup),
         "next_turn": next_turn,
-        "session_completed": (next_turn is None)
+        "session_completed": (next_turn is None),
     }
 
+
 @router.post("/{session_id}/finish")
-def finish_interview_session(session_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def finish_interview_session(
+    session_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """
     FR-INT-7: Summary generation and persistence.
     """
-    session = db.query(InterviewSession).filter(
-        InterviewSession.id == session_id,
-        InterviewSession.user_id == user.id
-    ).first()
+    session = (
+        db.query(InterviewSession)
+        .filter(InterviewSession.id == session_id, InterviewSession.user_id == user.id)
+        .first()
+    )
     if not session:
         raise HTTPException(status_code=404, detail="Interview session not found")
 
     turns_data = [
-        {
-            "question_meta": t.question_meta,
-            "score": t.score,
-            "feedback": t.feedback
-        }
-        for t in session.turns if t.score
+        {"question_meta": t.question_meta, "score": t.score, "feedback": t.feedback} for t in session.turns if t.score
     ]
 
     summary = compute_session_summary(turns_data)
@@ -372,18 +404,24 @@ def finish_interview_session(session_id: str, user: User = Depends(get_current_u
         "session_id": session.id,
         "status": "completed",
         "overall_score": summary["overall_score"],
-        "summary": summary
+        "summary": summary,
     }
 
+
 @router.get("/{session_id}/stream")
-async def stream_question(session_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+async def stream_question(
+    session_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """
     FR-INT-9: Server-Sent Events (SSE) streaming for interviewer output.
     """
-    session = db.query(InterviewSession).filter(
-        InterviewSession.id == session_id,
-        InterviewSession.user_id == user.id
-    ).first()
+    session = (
+        db.query(InterviewSession)
+        .filter(InterviewSession.id == session_id, InterviewSession.user_id == user.id)
+        .first()
+    )
     if not session:
         raise HTTPException(status_code=404, detail="Interview session not found")
 

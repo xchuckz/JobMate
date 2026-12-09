@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
-from typing import List, Optional, Dict, Any
+from typing import Optional
 from ..database import get_db
 from ..models import Company, Role, CompanyQuestion, QuestionReport, User
 from ..schemas import QuestionReportSubmit
@@ -8,10 +8,12 @@ from .auth import get_current_user
 
 router = APIRouter(tags=["Question Intelligence"])
 
+
 def require_operator(user: User = Depends(get_current_user)) -> User:
     if not user.is_operator:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Operator access required")
     return user
+
 
 @router.get("/companies")
 def search_companies(q: str = Query("", min_length=0), db: Session = Depends(get_db)):
@@ -28,6 +30,7 @@ def search_companies(q: str = Query("", min_length=0), db: Session = Depends(get
             results.append({"id": c.id, "name": c.name, "sector": c.sector})
     return results[:15]
 
+
 @router.get("/roles")
 def search_roles(q: str = Query("", min_length=0), db: Session = Depends(get_db)):
     """Autocomplete role titles (FR-CQ-4)."""
@@ -42,13 +45,14 @@ def search_roles(q: str = Query("", min_length=0), db: Session = Depends(get_db)
             results.append({"id": r.id, "canonical_title": r.canonical_title, "level": r.level})
     return results[:15]
 
+
 @router.get("/questions")
 def get_interview_questions(
     company: Optional[str] = None,
     role: Optional[str] = None,
     round_type: Optional[str] = None,
     user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     """
     FR-CQ-2: Tiered retrieval order:
@@ -82,8 +86,7 @@ def get_interview_questions(
     all_cq = query.all()
     # Prefetch user's reported question IDs in one query (avoid N+1 loop)
     user_reported_qids = {
-        r.question_id
-        for r in db.query(QuestionReport.question_id).filter(QuestionReport.submitted_by == user.id).all()
+        r.question_id for r in db.query(QuestionReport.question_id).filter(QuestionReport.submitted_by == user.id).all()
     }
 
     tier1 = []
@@ -108,12 +111,19 @@ def get_interview_questions(
             "text": cq.text,
             "year_reported": cq.year_reported,
             "report_count": cq.report_count,
-            "provenance_label": f"Reported by {cq.report_count} candidates ({cq.year_reported})" if cq.source_type != "generated" else "Predicted from the job description",
+            "provenance_label": f"Reported by {cq.report_count} candidates ({cq.year_reported})"
+            if cq.source_type != "generated"
+            else "Predicted from the job description",
             "source_type": cq.source_type,
-            "status": cq.status
+            "status": cq.status,
         }
 
-        if comp_norm and role_norm and (comp_norm in cq_comp or cq_comp in comp_norm) and (role_norm in cq_role or cq_role in role_norm):
+        if (
+            comp_norm
+            and role_norm
+            and (comp_norm in cq_comp or cq_comp in comp_norm)
+            and (role_norm in cq_role or cq_role in role_norm)
+        ):
             tier1.append(item)
         elif comp_norm and (comp_norm in cq_comp or cq_comp in comp_norm):
             tier2.append(item)
@@ -141,14 +151,15 @@ def get_interview_questions(
         "company": company,
         "role": role,
         "coverage_count": coverage,
-        "questions": results
+        "questions": results,
     }
+
 
 @router.post("/question-reports", status_code=status.HTTP_201_CREATED)
 def submit_question_report(
     req: QuestionReportSubmit,
     user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     """
     FR-CQ-7: Log questions asked from real interviews.
@@ -157,13 +168,20 @@ def submit_question_report(
     """
     clean_text = req.question_text.strip()
     if len(clean_text) < 15:
-        raise HTTPException(status_code=400, detail="Question text too short. Please provide a clear question statement.")
+        raise HTTPException(
+            status_code=400,
+            detail="Question text too short. Please provide a clear question statement.",
+        )
 
     # Deduplicate against existing questions for this company (FR-CQ-6)
-    existing = db.query(CompanyQuestion).filter(
-        CompanyQuestion.company_name.ilike(req.company_name.strip()),
-        CompanyQuestion.role_name.ilike(req.role_name.strip())
-    ).all()
+    existing = (
+        db.query(CompanyQuestion)
+        .filter(
+            CompanyQuestion.company_name.ilike(req.company_name.strip()),
+            CompanyQuestion.role_name.ilike(req.role_name.strip()),
+        )
+        .all()
+    )
 
     target_cq = None
     for item in existing:
@@ -189,7 +207,7 @@ def submit_question_report(
             text=clean_text,
             source_type="user_reported",
             report_count=1,
-            status="pending"  # Needs operator approval for general visibility (FR-CQ-7)
+            status="pending",  # Needs operator approval for general visibility (FR-CQ-7)
         )
         db.add(target_cq)
         db.commit()
@@ -203,7 +221,7 @@ def submit_question_report(
         round_type=req.round_type,
         question_text=clean_text,
         submitted_by=user.id,
-        status="pending"
+        status="pending",
     )
     db.add(report)
     db.commit()
@@ -211,12 +229,18 @@ def submit_question_report(
     return {
         "message": "Interview question logged successfully. It is available to you immediately and will be visible to other candidates after operator moderation.",
         "question_id": target_cq.id,
-        "status": "pending"
+        "status": "pending",
     }
+
 
 @router.get("/question-reports/mine")
 def get_my_question_reports(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    reports = db.query(QuestionReport).filter(QuestionReport.submitted_by == user.id).order_by(QuestionReport.reported_on.desc()).all()
+    reports = (
+        db.query(QuestionReport)
+        .filter(QuestionReport.submitted_by == user.id)
+        .order_by(QuestionReport.reported_on.desc())
+        .all()
+    )
     return [
         {
             "id": r.id,
@@ -225,10 +249,11 @@ def get_my_question_reports(user: User = Depends(get_current_user), db: Session 
             "round_type": r.round_type,
             "question_text": r.question_text,
             "status": r.status,
-            "reported_on": r.reported_on
+            "reported_on": r.reported_on,
         }
         for r in reports
     ]
+
 
 # Operator Moderation Queue (FR-CQ-7)
 @router.get("/admin/question-reports")
@@ -242,17 +267,18 @@ def list_pending_reports(operator: User = Depends(require_operator), db: Session
             "role_name": r.role_name,
             "round_type": r.round_type,
             "question_text": r.question_text,
-            "reported_on": r.reported_on
+            "reported_on": r.reported_on,
         }
         for r in reports
     ]
+
 
 @router.patch("/admin/question-reports/{report_id}")
 def moderate_report(
     report_id: str,
     action: str = Query(..., pattern="^(approve|reject)$"),
     operator: User = Depends(require_operator),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     report = db.query(QuestionReport).filter(QuestionReport.id == report_id).first()
     if not report:

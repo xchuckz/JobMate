@@ -10,6 +10,7 @@ QBANK_PATH = os.path.join(BASE_DIR, "data", "question_bank.json")
 sys.path.insert(0, BASE_DIR)
 from libs.llm_client import default_llm_client, wrap_user_data, strip_contact_info
 
+
 class QuestionBank:
     def __init__(self, path: str = QBANK_PATH):
         self.general_questions = []
@@ -46,7 +47,9 @@ class QuestionBank:
                 return canonical
         return role.strip()
 
+
 qbank = QuestionBank()
+
 
 async def generate_interview_question(
     mode: str,
@@ -92,7 +95,10 @@ async def generate_interview_question(
                 f"tradeoffs, or metrics mentioned in this item. Keep it concise and direct."
             )
             res = await default_llm_client.generate(task="question_generation", prompt=prompt)
-            q_text = res.get("text", f"Could you elaborate on the architecture and key challenges you faced in: {ref_label}?")
+            q_text = res.get(
+                "text",
+                f"Could you elaborate on the architecture and key challenges you faced in: {ref_label}?",
+            )
             if q_text.strip().lower() in asked_set:
                 q_text = f"In your work on '{ref_label}', what alternative design tradeoffs did you evaluate and why?"
             return {
@@ -102,7 +108,7 @@ async def generate_interview_question(
                 "difficulty": difficulty,
                 "source": "llm",
                 "resume_item_ref": ref_label,
-                "provenance_label": "Resume Deep-Dive (Grounded in your experience)"
+                "provenance_label": "Resume Deep-Dive (Grounded in your experience)",
             }
 
     # Tier 1 & 2: Company-specific Question Intelligence (FR-CQ-2)
@@ -143,14 +149,16 @@ async def generate_interview_question(
         # Filter by interview mode when possible
         if mode == "behavioural":
             mode_matched = [
-                c for c in company_candidates
+                c
+                for c in company_candidates
                 if c.get("topic") == "behavioural" or c.get("round_type") in ("behavioural", "HR", "managerial")
             ]
             if mode_matched:
                 company_candidates = mode_matched
         elif mode == "technical":
             mode_matched = [
-                c for c in company_candidates
+                c
+                for c in company_candidates
                 if c.get("topic") != "behavioural" and c.get("round_type") in ("technical", "OA")
             ]
             if mode_matched:
@@ -168,7 +176,7 @@ async def generate_interview_question(
                 "difficulty": selected.get("difficulty", difficulty),
                 "source": "bank",
                 "resume_item_ref": None,
-                "provenance_label": selected.get("provenance_label", f"Reported by {rc} candidates ({yr})")
+                "provenance_label": selected.get("provenance_label", f"Reported by {rc} candidates ({yr})"),
             }
 
     # Tier 3: Curated General Question Bank (FR-INT-3: 164 curated questions)
@@ -176,7 +184,16 @@ async def generate_interview_question(
     if mode == "behavioural":
         topic_filter = ["behavioural"]
     elif mode == "technical":
-        topic_filter = ["DSA concepts", "OS", "DBMS", "networks", "Python", "system design basics", "cloud", "security"]
+        topic_filter = [
+            "DSA concepts",
+            "OS",
+            "DBMS",
+            "networks",
+            "Python",
+            "system design basics",
+            "cloud",
+            "security",
+        ]
 
     bank_candidates = []
     for gq in qbank.general_questions:
@@ -191,8 +208,24 @@ async def generate_interview_question(
     if jd_text and bank_candidates:
         jd_low = jd_text.lower()
         jd_matched = [
-            q for q in bank_candidates
-            if any(tok in q["text"].lower() for tok in ("python", "docker", "kubernetes", "sql", "postgres", "redis", "api", "kafka", "security", "cloud") if tok in jd_low)
+            q
+            for q in bank_candidates
+            if any(
+                tok in q["text"].lower()
+                for tok in (
+                    "python",
+                    "docker",
+                    "kubernetes",
+                    "sql",
+                    "postgres",
+                    "redis",
+                    "api",
+                    "kafka",
+                    "security",
+                    "cloud",
+                )
+                if tok in jd_low
+            )
         ]
         if jd_matched:
             bank_candidates = jd_matched
@@ -209,7 +242,7 @@ async def generate_interview_question(
             "difficulty": chosen["difficulty"],
             "source": "bank",
             "resume_item_ref": None,
-            "provenance_label": "Curated Question Bank"
+            "provenance_label": "Curated Question Bank",
         }
 
     # Tier 4: LLM Predicted from JD & Stack (FR-CQ-2 Tier 5)
@@ -222,10 +255,13 @@ async def generate_interview_question(
     llm_res = await default_llm_client.generate(task="question_generation", prompt=prompt)
     return {
         "id": f"q-llm-{question_idx}",
-        "text": llm_res.get("text", "Explain how you troubleshoot high latency in distributed backend services."),
+        "text": llm_res.get(
+            "text",
+            "Explain how you troubleshoot high latency in distributed backend services.",
+        ),
         "topic": llm_res.get("topic", "system design basics"),
         "difficulty": difficulty,
         "source": "llm",
         "resume_item_ref": None,
-        "provenance_label": "Predicted from the job description"
+        "provenance_label": "Predicted from the job description",
     }

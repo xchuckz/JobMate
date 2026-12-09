@@ -1,4 +1,3 @@
-import asyncio
 import logging
 import re
 import sys
@@ -7,6 +6,7 @@ from typing import Dict, Any, List, Optional
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 from libs.llm_client import default_llm_client, wrap_user_data
+
 try:
     from .truthfulness import validate_truthfulness
     from .matcher import taxonomy
@@ -34,9 +34,7 @@ def _strip_leading_verb(text: str) -> str:
 
 
 async def suggest_bullet_rewrites(
-    bullet_text: str,
-    job_context: str = "",
-    resume_skills: List[str] = None
+    bullet_text: str, job_context: str = "", resume_skills: List[str] = None
 ) -> Dict[str, Any]:
     """
     FR-RES-9: Suggest up to 3 rewrites each using strong action verbs and impact structure while preserving facts.
@@ -61,11 +59,7 @@ async def suggest_bullet_rewrites(
     while attempts < 2 and len(accepted_variants) < 3:
         attempts += 1
         try:
-            res = await default_llm_client.generate(
-                task="bullet_rewrite",
-                prompt=prompt,
-                temperature=0.3
-            )
+            res = await default_llm_client.generate(task="bullet_rewrite", prompt=prompt, temperature=0.3)
             raw_variants = res.get("variants", [])
 
             for candidate in raw_variants:
@@ -74,7 +68,7 @@ async def suggest_bullet_rewrites(
                 is_truthful, violations = validate_truthfulness(
                     rewrite_text=candidate,
                     source_bullet=bullet_text,
-                    allowed_skills=allowed_skills
+                    allowed_skills=allowed_skills,
                 )
                 if is_truthful:
                     accepted_variants.append(candidate)
@@ -82,7 +76,9 @@ async def suggest_bullet_rewrites(
                         break
                 else:
                     logger.warning(f"Truthfulness guard rejected rewrite variant: {violations}")
-                    dropped_notices.append(f"Rejected rewrite candidate for introducing unverified facts: {violations[0]}")
+                    dropped_notices.append(
+                        f"Rejected rewrite candidate for introducing unverified facts: {violations[0]}"
+                    )
 
         except Exception as e:
             logger.error(f"Error calling LLM for rewrites: {e}")
@@ -102,7 +98,7 @@ async def suggest_bullet_rewrites(
         "variants": accepted_variants[:3],
         "facts_used": [bullet_text],
         "truthfulness_verified": True,
-        "notices": dropped_notices
+        "notices": dropped_notices,
     }
 
 
@@ -153,7 +149,8 @@ async def generate_tailored_cover_letter(
 
     proj_lines = [
         f"- {p.get('name', 'Project')}: {p.get('description', '')}"
-        for p in projects[:2] if p.get("name") or p.get("description")
+        for p in projects[:2]
+        if p.get("name") or p.get("description")
     ]
     proj_block = "\n".join(proj_lines)
 

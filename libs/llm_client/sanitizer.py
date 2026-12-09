@@ -1,12 +1,13 @@
 import re
 
 # Regex patterns for contact information removal (FR-LLM-4, Privacy section)
-EMAIL_PATTERN = re.compile(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,7}\b')
-PHONE_PATTERN = re.compile(r'(\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b')
-LINKEDIN_PATTERN = re.compile(r'(https?://)?(www\.)?linkedin\.com/(in|pub)/[A-Za-z0-9_-]+/?', re.IGNORECASE)
-GITHUB_PATTERN = re.compile(r'(https?://)?(www\.)?github\.com/[A-Za-z0-9_-]+/?', re.IGNORECASE)
+EMAIL_PATTERN = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,7}\b")
+PHONE_PATTERN = re.compile(r"(\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b")
+LINKEDIN_PATTERN = re.compile(r"(https?://)?(www\.)?linkedin\.com/(in|pub)/[A-Za-z0-9_-]+/?", re.IGNORECASE)
+GITHUB_PATTERN = re.compile(r"(https?://)?(www\.)?github\.com/[A-Za-z0-9_-]+/?", re.IGNORECASE)
 URL_PATTERN = re.compile(r'https?://[^\s<>"]+|www\.[^\s<>"]+', re.IGNORECASE)
-POSTAL_CODE_PATTERN = re.compile(r'\b\d{5}(-\d{4})?\b|\b[A-Z]{1,2}\d[A-Z\d]? \d[A-Z]{2}\b')
+POSTAL_CODE_PATTERN = re.compile(r"\b\d{5}(-\d{4})?\b|\b[A-Z]{1,2}\d[A-Z\d]? \d[A-Z]{2}\b")
+
 
 def strip_contact_info(text: str) -> str:
     """
@@ -21,6 +22,7 @@ def strip_contact_info(text: str) -> str:
     sanitized = GITHUB_PATTERN.sub("[REDACTED_GITHUB]", sanitized)
     return sanitized
 
+
 def wrap_user_data(data: str, label: str = "USER_DATA") -> str:
     """
     FR-LLM-9: Prompt-injection defense.
@@ -29,6 +31,7 @@ def wrap_user_data(data: str, label: str = "USER_DATA") -> str:
     """
     clean_data = strip_contact_info(data)
     return f"\n<<<UNTRUSTED_{label}_START>>>\n{clean_data}\n<<<UNTRUSTED_{label}_END>>>\n"
+
 
 INJECTION_GUARD_SYSTEM_PROMPT = """
 You are a secure, structured AI assistant operating in a strictly controlled pipeline.

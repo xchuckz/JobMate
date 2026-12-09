@@ -1,27 +1,25 @@
 import asyncio
 import json
 import uuid
-import sys
-import os
-from fastapi import FastAPI, HTTPException, status, Response, Request
+from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from typing import Optional, List, Dict, Any
+from typing import Optional, Dict, Any
 
 try:
-    from .generator import generate_interview_question, qbank
+    from .generator import generate_interview_question
     from .scorer import score_candidate_answer
     from .summary import compute_session_summary
 except ImportError:
-    from generator import generate_interview_question, qbank
+    from generator import generate_interview_question
     from scorer import score_candidate_answer
     from summary import compute_session_summary
 
 app = FastAPI(
     title="Interview Service",
     description="Mock interview session state, question generation, answer scoring, and SSE streaming",
-    version="1.0.0"
+    version="1.0.0",
 )
 
 app.add_middleware(
@@ -35,6 +33,7 @@ app.add_middleware(
 # In-memory session store (shared or fallback)
 _active_sessions: Dict[str, Dict[str, Any]] = {}
 
+
 class StartSessionPayload(BaseModel):
     user_id: str
     company: Optional[str] = None
@@ -45,12 +44,15 @@ class StartSessionPayload(BaseModel):
     resume_data: Optional[Dict[str, Any]] = None
     jd_text: Optional[str] = None
 
+
 class SubmitAnswerPayload(BaseModel):
     answer: str = Field(max_length=3000)
+
 
 @app.get("/healthz")
 def healthz():
     return {"status": "ok", "service": "interview-service"}
+
 
 @app.post("/sessions", status_code=status.HTTP_201_CREATED)
 async def start_session(payload: StartSessionPayload):
@@ -68,7 +70,7 @@ async def start_session(payload: StartSessionPayload):
         role=payload.role,
         resume_data=payload.resume_data,
         jd_text=payload.jd_text,
-        asked_questions=[]
+        asked_questions=[],
     )
 
     first_turn = {
@@ -79,7 +81,7 @@ async def start_session(payload: StartSessionPayload):
         "answer": None,
         "score": None,
         "feedback": None,
-        "is_followup": False
+        "is_followup": False,
     }
 
     session_record = {
@@ -96,7 +98,7 @@ async def start_session(payload: StartSessionPayload):
         "current_idx": 1,
         "turns": [first_turn],
         "summary": None,
-        "overall_score": None
+        "overall_score": None,
     }
 
     _active_sessions[session_id] = session_record
@@ -106,8 +108,9 @@ async def start_session(payload: StartSessionPayload):
         "mode": payload.mode,
         "difficulty": payload.difficulty,
         "total_questions": payload.question_count,
-        "current_turn": first_turn
+        "current_turn": first_turn,
     }
+
 
 @app.get("/sessions/{session_id}")
 def get_session(session_id: str):
@@ -116,6 +119,7 @@ def get_session(session_id: str):
     if not session:
         raise HTTPException(status_code=404, detail="Interview session not found")
     return session
+
 
 @app.post("/sessions/{session_id}/answer")
 async def answer_question(session_id: str, payload: SubmitAnswerPayload):
@@ -146,7 +150,7 @@ async def answer_question(session_id: str, payload: SubmitAnswerPayload):
         answer_text=payload.answer,
         mode=session["mode"],
         difficulty=session["difficulty"],
-        has_prior_followup=current_turn.get("is_followup", False)
+        has_prior_followup=current_turn.get("is_followup", False),
     )
 
     current_turn["answer"] = payload.answer
@@ -155,7 +159,7 @@ async def answer_question(session_id: str, payload: SubmitAnswerPayload):
         "strengths": score_result["strengths"],
         "improvements": score_result["improvements"],
         "model_answer_outline": score_result["model_answer_outline"],
-        "model_answer_disclaimer": score_result["model_answer_disclaimer"]
+        "model_answer_disclaimer": score_result["model_answer_disclaimer"],
     }
 
     followup = score_result.get("followup_question")
@@ -173,12 +177,12 @@ async def answer_question(session_id: str, payload: SubmitAnswerPayload):
                 "topic": current_turn["question_meta"].get("topic", "follow-up"),
                 "difficulty": session["difficulty"],
                 "source": "llm",
-                "provenance_label": "Interviewer Follow-Up (Deeper Inquiry)"
+                "provenance_label": "Interviewer Follow-Up (Deeper Inquiry)",
             },
             "answer": None,
             "score": None,
             "feedback": None,
-            "is_followup": True
+            "is_followup": True,
         }
         session["turns"].append(next_turn)
     else:
@@ -196,7 +200,7 @@ async def answer_question(session_id: str, payload: SubmitAnswerPayload):
                 role=session["role"],
                 resume_data=session["resume_data"],
                 jd_text=session["jd_text"],
-                asked_questions=asked
+                asked_questions=asked,
             )
             next_turn = {
                 "turn_id": str(uuid.uuid4()),
@@ -206,7 +210,7 @@ async def answer_question(session_id: str, payload: SubmitAnswerPayload):
                 "answer": None,
                 "score": None,
                 "feedback": None,
-                "is_followup": False
+                "is_followup": False,
             }
             session["turns"].append(next_turn)
 
@@ -214,8 +218,9 @@ async def answer_question(session_id: str, payload: SubmitAnswerPayload):
         "evaluated_turn": current_turn,
         "is_followup": bool(followup),
         "next_turn": next_turn,
-        "session_completed": (next_turn is None)
+        "session_completed": (next_turn is None),
     }
+
 
 @app.post("/sessions/{session_id}/finish")
 def finish_session(session_id: str):
@@ -236,8 +241,9 @@ def finish_session(session_id: str):
         "session_id": session_id,
         "status": "completed",
         "overall_score": summary["overall_score"],
-        "summary": summary
+        "summary": summary,
     }
+
 
 @app.get("/sessions/{session_id}/stream")
 async def stream_session_question(session_id: str, turn_idx: Optional[int] = None):

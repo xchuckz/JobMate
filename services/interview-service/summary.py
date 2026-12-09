@@ -1,5 +1,6 @@
 from typing import Dict, Any, List
 
+
 def compute_session_summary(turns: List[Dict[str, Any]]) -> Dict[str, Any]:
     """
     FR-INT-7: On completion, produce a summary:
@@ -8,20 +9,30 @@ def compute_session_summary(turns: List[Dict[str, Any]]) -> Dict[str, Any]:
     if not turns:
         return {
             "overall_score": 0.0,
-            "dimension_averages": {"relevance": 0.0, "correctness_or_star": 0.0, "depth": 0.0, "clarity": 0.0},
+            "dimension_averages": {
+                "relevance": 0.0,
+                "correctness_or_star": 0.0,
+                "depth": 0.0,
+                "clarity": 0.0,
+            },
             "top_strengths": [],
             "top_gaps": [],
-            "recommended_topics": []
+            "recommended_topics": [],
         }
 
     scored_turns = [t for t in turns if t.get("score")]
     if not scored_turns:
         return {
             "overall_score": 3.5,
-            "dimension_averages": {"relevance": 3.5, "correctness_or_star": 3.5, "depth": 3.5, "clarity": 3.5},
+            "dimension_averages": {
+                "relevance": 3.5,
+                "correctness_or_star": 3.5,
+                "depth": 3.5,
+                "clarity": 3.5,
+            },
             "top_strengths": ["Completed mock practice session"],
             "top_gaps": ["Review fundamentals"],
-            "recommended_topics": ["DSA concepts", "System Design"]
+            "recommended_topics": ["DSA concepts", "System Design"],
         }
 
     rel_sum = sum(t["score"].get("relevance", 3) for t in scored_turns)
@@ -82,9 +93,9 @@ def compute_session_summary(turns: List[Dict[str, Any]]) -> Dict[str, Any]:
             "relevance": avg_rel,
             "correctness_or_star": avg_cor,
             "depth": avg_dep,
-            "clarity": avg_cla
+            "clarity": avg_cla,
         },
         "top_strengths": top_strengths,
         "top_gaps": top_gaps,
-        "recommended_topics": recommendations[:3]
+        "recommended_topics": recommendations[:3],
     }

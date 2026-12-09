@@ -1,29 +1,56 @@
 import re
 import sys
 import os
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Query, Response
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    status,
+    UploadFile,
+    File,
+    Form,
+    Query,
+    Response,
+)
 from sqlalchemy.orm import Session
-from typing import List, Optional, Dict, Any
+from typing import List, Dict, Any
 
 from ..database import get_db
-from ..models import Resume, JobDescription, Analysis, TailoredResume, User
+from ..models import Resume, JobDescription, Analysis, User
 from ..schemas import (
-    ResumeResponse, ResumeCreateRequest, JDResponse, JDCreateRequest,
-    AnalysisResponse, AnalysisCreateRequest, RewriteRequest, RewriteResponse, CoverLetterRequest
+    ResumeResponse,
+    JDResponse,
+    JDCreateRequest,
+    AnalysisResponse,
+    AnalysisCreateRequest,
+    RewriteRequest,
+    RewriteResponse,
 )
 from .auth import get_current_user
 
 # Import service modules
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "resume-service")))
+sys.path.insert(
+    0,
+    os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "resume-service")),
+)
 try:
-    from parser import validate_magic_bytes, extract_text_from_bytes, parse_resume_sections
+    from parser import (
+        validate_magic_bytes,
+        extract_text_from_bytes,
+        parse_resume_sections,
+    )
     from matcher import calculate_match_score, taxonomy
     from rewriter import suggest_bullet_rewrites, generate_tailored_cover_letter
-    from exporter import export_resume_to_docx, export_resume_to_html, export_resume_to_pdf
+    from exporter import (
+        export_resume_to_docx,
+        export_resume_to_html,
+        export_resume_to_pdf,
+    )
 except ImportError:
     pass
 
 router = APIRouter(tags=["Resumes & Analysis"])
+
 
 # --- Resumes (FR-RES-1, 2, 3, 4) ---
 @router.post("/resumes", response_model=ResumeResponse, status_code=status.HTTP_201_CREATED)
@@ -31,7 +58,7 @@ async def upload_resume(
     label: str = Form("My Resume"),
     file: UploadFile = File(...),
     user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     """
     FR-RES-1, 2, 3, 4:
@@ -43,7 +70,7 @@ async def upload_resume(
     if existing_count >= 10:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Maximum limit of 10 resume versions reached. Please delete an older resume before uploading a new one."
+            detail="Maximum limit of 10 resume versions reached. Please delete an older resume before uploading a new one.",
         )
 
     file_bytes = await file.read()
@@ -57,7 +84,7 @@ async def upload_resume(
         file_blob=file.filename,
         raw_text=raw_text,
         parsed=parsed_data,
-        version=existing_count + 1
+        version=existing_count + 1,
     )
     db.add(resume)
     db.commit()
@@ -65,20 +92,32 @@ async def upload_resume(
 
     return ResumeResponse.model_validate(resume)
 
+
 @router.get("/resumes", response_model=List[ResumeResponse])
 def list_resumes(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     resumes = db.query(Resume).filter(Resume.user_id == user.id).order_by(Resume.created_at.desc()).all()
     return [ResumeResponse.model_validate(r) for r in resumes]
 
+
 @router.get("/resumes/{resume_id}", response_model=ResumeResponse)
-def get_resume(resume_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def get_resume(
+    resume_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     resume = db.query(Resume).filter(Resume.id == resume_id, Resume.user_id == user.id).first()
     if not resume:
         raise HTTPException(status_code=404, detail="Resume not found")
     return ResumeResponse.model_validate(resume)
 
+
 @router.patch("/resumes/{resume_id}", response_model=ResumeResponse)
-def update_resume(resume_id: str, parsed_update: Dict[str, Any], user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def update_resume(
+    resume_id: str,
+    parsed_update: Dict[str, Any],
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """FR-RES-4: Users shall review and edit parsed fields before saving."""
     resume = db.query(Resume).filter(Resume.id == resume_id, Resume.user_id == user.id).first()
     if not resume:
@@ -89,8 +128,13 @@ def update_resume(resume_id: str, parsed_update: Dict[str, Any], user: User = De
     db.refresh(resume)
     return ResumeResponse.model_validate(resume)
 
+
 @router.delete("/resumes/{resume_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_resume(resume_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def delete_resume(
+    resume_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     resume = db.query(Resume).filter(Resume.id == resume_id, Resume.user_id == user.id).first()
     if not resume:
         raise HTTPException(status_code=404, detail="Resume not found")
@@ -98,9 +142,14 @@ def delete_resume(resume_id: str, user: User = Depends(get_current_user), db: Se
     db.commit()
     return None
 
+
 # --- Job Descriptions (FR-RES-5, 6) ---
 @router.post("/jds", response_model=JDResponse, status_code=status.HTTP_201_CREATED)
-def create_jd(req: JDCreateRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def create_jd(
+    req: JDCreateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """
     FR-RES-5: Accept a JD as pasted text (up to 15,000 characters) with company and role title.
     Optional URL is stored but never fetched.
@@ -142,17 +191,24 @@ def create_jd(req: JDCreateRequest, user: User = Depends(get_current_user), db: 
         title=req.title,
         raw_text=clean_text,
         parsed=parsed,
-        url=req.url
+        url=req.url,
     )
     db.add(jd)
     db.commit()
     db.refresh(jd)
     return JDResponse.model_validate(jd)
 
+
 @router.get("/jds", response_model=List[JDResponse])
 def list_jds(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    jds = db.query(JobDescription).filter(JobDescription.user_id == user.id).order_by(JobDescription.created_at.desc()).all()
+    jds = (
+        db.query(JobDescription)
+        .filter(JobDescription.user_id == user.id)
+        .order_by(JobDescription.created_at.desc())
+        .all()
+    )
     return [JDResponse.model_validate(j) for j in jds]
+
 
 @router.get("/jds/{jd_id}", response_model=JDResponse)
 def get_jd(jd_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -160,6 +216,7 @@ def get_jd(jd_id: str, user: User = Depends(get_current_user), db: Session = Dep
     if not jd:
         raise HTTPException(status_code=404, detail="Job description not found")
     return JDResponse.model_validate(jd)
+
 
 @router.delete("/jds/{jd_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_jd(jd_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -170,9 +227,14 @@ def delete_jd(jd_id: str, user: User = Depends(get_current_user), db: Session = 
     db.commit()
     return None
 
+
 # --- Analyses & Tailoring (FR-RES-7, 9, 10, 11, 12, 13, 14) ---
 @router.post("/analyses", response_model=AnalysisResponse, status_code=status.HTTP_201_CREATED)
-def create_analysis(req: AnalysisCreateRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def create_analysis(
+    req: AnalysisCreateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     resume = db.query(Resume).filter(Resume.id == req.resume_id, Resume.user_id == user.id).first()
     if not resume:
         raise HTTPException(status_code=404, detail="Resume not found")
@@ -189,7 +251,7 @@ def create_analysis(req: AnalysisCreateRequest, user: User = Depends(get_current
         resume_text=resume.raw_text or "",
         required_jd_skills=jd_req_skills,
         preferred_jd_skills=jd_pref_skills,
-        jd_text=jd.raw_text
+        jd_text=jd.raw_text,
     )
 
     analysis = Analysis(
@@ -197,7 +259,7 @@ def create_analysis(req: AnalysisCreateRequest, user: User = Depends(get_current
         jd_id=jd.id,
         score=match_result["score"],
         breakdown=match_result["breakdown"],
-        missing_skills=match_result["missing_skills"]
+        missing_skills=match_result["missing_skills"],
     )
     db.add(analysis)
     db.commit()
@@ -205,15 +267,20 @@ def create_analysis(req: AnalysisCreateRequest, user: User = Depends(get_current
 
     return AnalysisResponse.model_validate(analysis)
 
+
 @router.get("/analyses/{analysis_id}", response_model=AnalysisResponse)
-def get_analysis(analysis_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    analysis = db.query(Analysis).join(Analysis.resume).filter(
-        Analysis.id == analysis_id,
-        Resume.user_id == user.id
-    ).first()
+def get_analysis(
+    analysis_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    analysis = (
+        db.query(Analysis).join(Analysis.resume).filter(Analysis.id == analysis_id, Resume.user_id == user.id).first()
+    )
     if not analysis:
         raise HTTPException(status_code=404, detail="Analysis not found")
     return AnalysisResponse.model_validate(analysis)
+
 
 def _build_export_response(resume_data: Dict[str, Any], prefix: str, fmt: str) -> Response:
     """Shared ATS export helper returning real PDF, DOCX, or HTML bytes (FR-RES-13)."""
@@ -224,21 +291,21 @@ def _build_export_response(resume_data: Dict[str, Any], prefix: str, fmt: str) -
         return Response(
             content=docx_bytes,
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            headers={"Content-Disposition": f'attachment; filename="{safe_prefix}_Resume.docx"'}
+            headers={"Content-Disposition": f'attachment; filename="{safe_prefix}_Resume.docx"'},
         )
     elif fmt_clean == "html":
         html_str = export_resume_to_html(resume_data)
         return Response(
             content=html_str.encode("utf-8"),
             media_type="text/html",
-            headers={"Content-Disposition": f'attachment; filename="{safe_prefix}_Resume.html"'}
+            headers={"Content-Disposition": f'attachment; filename="{safe_prefix}_Resume.html"'},
         )
     else:
         pdf_bytes = export_resume_to_pdf(resume_data)
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",
-            headers={"Content-Disposition": f'attachment; filename="{safe_prefix}_Resume.pdf"'}
+            headers={"Content-Disposition": f'attachment; filename="{safe_prefix}_Resume.pdf"'},
         )
 
 
@@ -247,7 +314,7 @@ async def rewrite_resume_bullet(
     resume_id: str,
     req: RewriteRequest,
     user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     """Allow bullet tailoring directly on a resume even before creating a match analysis."""
     resume = db.query(Resume).filter(Resume.id == resume_id, Resume.user_id == user.id).first()
@@ -258,12 +325,12 @@ async def rewrite_resume_bullet(
     res = await suggest_bullet_rewrites(
         bullet_text=req.bullet_text,
         job_context=req.job_context or "Software Engineering",
-        resume_skills=resume_skills
+        resume_skills=resume_skills,
     )
     return RewriteResponse(
         original_bullet=res["original_bullet"],
         variants=res["variants"],
-        facts_used=res["facts_used"]
+        facts_used=res["facts_used"],
     )
 
 
@@ -274,7 +341,7 @@ def export_direct_resume(
     format: str = Query("pdf", pattern="^(pdf|docx|html)$"),
     company: str = Query("Tailored"),
     user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     resume = db.query(Resume).filter(Resume.id == resume_id, Resume.user_id == user.id).first()
     if not resume:
@@ -287,15 +354,14 @@ async def rewrite_bullet(
     analysis_id: str,
     req: RewriteRequest,
     user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
     if analysis_id == "temp" and req.resume_id:
         return await rewrite_resume_bullet(req.resume_id, req, user, db)
 
-    analysis = db.query(Analysis).join(Analysis.resume).filter(
-        Analysis.id == analysis_id,
-        Resume.user_id == user.id
-    ).first()
+    analysis = (
+        db.query(Analysis).join(Analysis.resume).filter(Analysis.id == analysis_id, Resume.user_id == user.id).first()
+    )
     if not analysis:
         if req.resume_id:
             return await rewrite_resume_bullet(req.resume_id, req, user, db)
@@ -305,24 +371,24 @@ async def rewrite_bullet(
     res = await suggest_bullet_rewrites(
         bullet_text=req.bullet_text,
         job_context=req.job_context or f"{analysis.jd.title} at {analysis.jd.company}",
-        resume_skills=resume_skills
+        resume_skills=resume_skills,
     )
     return RewriteResponse(
         original_bullet=res["original_bullet"],
         variants=res["variants"],
-        facts_used=res["facts_used"]
+        facts_used=res["facts_used"],
     )
+
 
 @router.post("/analyses/{analysis_id}/cover-letter")
 async def generate_cover_letter(
     analysis_id: str,
     user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
-    analysis = db.query(Analysis).join(Analysis.resume).filter(
-        Analysis.id == analysis_id,
-        Resume.user_id == user.id
-    ).first()
+    analysis = (
+        db.query(Analysis).join(Analysis.resume).filter(Analysis.id == analysis_id, Resume.user_id == user.id).first()
+    )
     if not analysis:
         raise HTTPException(status_code=404, detail="Analysis not found")
 
@@ -335,18 +401,18 @@ async def generate_cover_letter(
         missing_skills=analysis.missing_skills,
     )
 
+
 @router.post("/analyses/{analysis_id}/export")
 @router.get("/analyses/{analysis_id}/export")
 def export_tailored_resume(
     analysis_id: str,
     format: str = Query("pdf", pattern="^(pdf|docx|html)$"),
     user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
-    analysis = db.query(Analysis).join(Analysis.resume).filter(
-        Analysis.id == analysis_id,
-        Resume.user_id == user.id
-    ).first()
+    analysis = (
+        db.query(Analysis).join(Analysis.resume).filter(Analysis.id == analysis_id, Resume.user_id == user.id).first()
+    )
     if not analysis:
         raise HTTPException(status_code=404, detail="Analysis not found")
 

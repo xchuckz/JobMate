@@ -1,16 +1,28 @@
 import uuid
 import datetime
 from sqlalchemy import (
-    Column, String, Text, Boolean, Integer, Float, DateTime, ForeignKey, Index, JSON
+    Column,
+    String,
+    Text,
+    Boolean,
+    Integer,
+    Float,
+    DateTime,
+    ForeignKey,
+    Index,
+    JSON,
 )
 from sqlalchemy.orm import relationship
 from .database import Base
 
+
 def generate_uuid():
     return str(uuid.uuid4())
 
+
 def utc_now():
     return datetime.datetime.now(datetime.timezone.utc)
+
 
 class User(Base):
     __tablename__ = "users"
@@ -36,7 +48,12 @@ class RefreshToken(Base):
     __tablename__ = "refresh_tokens"
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
-    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     token_hash = Column(String(64), nullable=False, index=True)
     expires_at = Column(DateTime, nullable=False)
     revoked = Column(Boolean, default=False)
@@ -61,9 +78,7 @@ class Resume(Base):
     user = relationship("User", back_populates="resumes")
     analyses = relationship("Analysis", back_populates="resume", cascade="all, delete-orphan")
 
-    __table_args__ = (
-        Index("idx_resumes_user_created", "user_id", "created_at"),
-    )
+    __table_args__ = (Index("idx_resumes_user_created", "user_id", "created_at"),)
 
 
 class JobDescription(Base):
@@ -82,9 +97,7 @@ class JobDescription(Base):
     user = relationship("User", back_populates="job_descriptions")
     analyses = relationship("Analysis", back_populates="jd", cascade="all, delete-orphan")
 
-    __table_args__ = (
-        Index("idx_jds_user_created", "user_id", "created_at"),
-    )
+    __table_args__ = (Index("idx_jds_user_created", "user_id", "created_at"),)
 
 
 class Analysis(Base):
@@ -92,7 +105,11 @@ class Analysis(Base):
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
     resume_id = Column(String(36), ForeignKey("resumes.id", ondelete="CASCADE"), nullable=False)
-    jd_id = Column(String(36), ForeignKey("job_descriptions.id", ondelete="CASCADE"), nullable=False)
+    jd_id = Column(
+        String(36),
+        ForeignKey("job_descriptions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
     score = Column(Float, nullable=False)
     breakdown = Column(JSON, default=dict)
     missing_skills = Column(JSON, default=list)
@@ -122,7 +139,11 @@ class Application(Base):
     user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     company = Column(String(255), nullable=False)
     role = Column(String(255), nullable=False)
-    jd_id = Column(String(36), ForeignKey("job_descriptions.id", ondelete="SET NULL"), nullable=True)
+    jd_id = Column(
+        String(36),
+        ForeignKey("job_descriptions.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     resume_id = Column(String(36), ForeignKey("resumes.id", ondelete="SET NULL"), nullable=True)
     status = Column(String(50), default="wishlist")  # wishlist, applied, OA, interview, offer, rejected, withdrawn
     applied_on = Column(DateTime, nullable=True)
@@ -169,18 +190,25 @@ class InterviewSession(Base):
     updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
     user = relationship("User", back_populates="interview_sessions")
-    turns = relationship("InterviewTurn", back_populates="session", cascade="all, delete-orphan", order_by="InterviewTurn.idx")
-
-    __table_args__ = (
-        Index("idx_interview_user_created", "user_id", "created_at"),
+    turns = relationship(
+        "InterviewTurn",
+        back_populates="session",
+        cascade="all, delete-orphan",
+        order_by="InterviewTurn.idx",
     )
+
+    __table_args__ = (Index("idx_interview_user_created", "user_id", "created_at"),)
 
 
 class InterviewTurn(Base):
     __tablename__ = "interview_turns"
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
-    session_id = Column(String(36), ForeignKey("interview_sessions.id", ondelete="CASCADE"), nullable=False)
+    session_id = Column(
+        String(36),
+        ForeignKey("interview_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
     idx = Column(Integer, nullable=False)
     question = Column(Text, nullable=False)
     question_meta = Column(JSON, default=dict)
@@ -191,9 +219,7 @@ class InterviewTurn(Base):
 
     session = relationship("InterviewSession", back_populates="turns")
 
-    __table_args__ = (
-        Index("idx_turns_session_idx", "session_id", "idx"),
-    )
+    __table_args__ = (Index("idx_turns_session_idx", "session_id", "idx"),)
 
 
 class JobRecord(Base):
@@ -265,7 +291,11 @@ class QuestionReport(Base):
     __tablename__ = "question_reports"
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
-    question_id = Column(String(36), ForeignKey("company_questions.id", ondelete="SET NULL"), nullable=True)
+    question_id = Column(
+        String(36),
+        ForeignKey("company_questions.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     company_name = Column(String(255), nullable=False)
     role_name = Column(String(255), nullable=False)
     round_type = Column(String(50), nullable=False)

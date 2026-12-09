@@ -9,5 +9,5 @@ __all__ = [
     "LLMConfig",
     "strip_contact_info",
     "wrap_user_data",
-    "INJECTION_GUARD_SYSTEM_PROMPT"
+    "INJECTION_GUARD_SYSTEM_PROMPT",
 ]

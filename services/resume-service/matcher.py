@@ -1,14 +1,14 @@
 import os
 import json
 import re
-import math
-from typing import Dict, Any, List, Set, Tuple
+from typing import Dict, Any, List, Set
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 # Paths
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SKILLS_JSON_PATH = os.path.join(BASE_DIR, "data", "skills.json")
+
 
 class SkillTaxonomy:
     def __init__(self, json_path: str = SKILLS_JSON_PATH):
@@ -42,14 +42,15 @@ class SkillTaxonomy:
         """Extract all known taxonomy skills mentioned in free text."""
         found: Set[str] = set()
         text_lower = " " + text.lower() + " "
-        
+
         # Word boundary matching for aliases
         for alias, canonical in self.alias_to_canonical.items():
-            pattern = r'(?<![a-zA-Z0-9_-])' + re.escape(alias) + r'(?![a-zA-Z0-9_-])'
+            pattern = r"(?<![a-zA-Z0-9_-])" + re.escape(alias) + r"(?![a-zA-Z0-9_-])"
             if re.search(pattern, text_lower):
                 found.add(canonical)
 
         return sorted(list(found))
+
 
 taxonomy = SkillTaxonomy()
 
@@ -59,19 +60,33 @@ WEIGHT_P = 0.15  # Preferred skills fraction
 WEIGHT_S = 0.25  # Cosine similarity of embeddings
 WEIGHT_K = 0.10  # Top 20 JD keywords coverage
 
+
 def compute_tfidf_keywords(jd_text: str, top_k: int = 20) -> List[str]:
     """Extract top 20 keywords from JD text by TF-IDF (FR-RES-7)."""
     try:
-        vectorizer = TfidfVectorizer(stop_words='english', max_features=top_k, ngram_range=(1, 2))
-        tfidf_matrix = vectorizer.fit_transform([jd_text])
+        vectorizer = TfidfVectorizer(stop_words="english", max_features=top_k, ngram_range=(1, 2))
+        vectorizer.fit_transform([jd_text])
         feature_names = vectorizer.get_feature_names_out()
         return list(feature_names)
     except Exception:
         # Fallback to simple word frequency
-        words = re.findall(r'\b[A-Za-z]{3,}\b', jd_text.lower())
-        stop = {"and", "the", "for", "with", "you", "will", "our", "are", "that", "this", "from"}
+        words = re.findall(r"\b[A-Za-z]{3,}\b", jd_text.lower())
+        stop = {
+            "and",
+            "the",
+            "for",
+            "with",
+            "you",
+            "will",
+            "our",
+            "are",
+            "that",
+            "this",
+            "from",
+        }
         clean = [w for w in words if w not in stop]
         return list(dict.fromkeys(clean))[:top_k]
+
 
 def compute_semantic_similarity(resume_text: str, jd_text: str) -> float:
     """
@@ -80,7 +95,7 @@ def compute_semantic_similarity(resume_text: str, jd_text: str) -> float:
     rescaled to 0.0 - 1.0 (calibrated min 0.10, max 0.85).
     """
     try:
-        vec = TfidfVectorizer(ngram_range=(1, 3), min_df=1, analyzer='char_wb')
+        vec = TfidfVectorizer(ngram_range=(1, 3), min_df=1, analyzer="char_wb")
         matrix = vec.fit_transform([resume_text, jd_text])
         sim = float(cosine_similarity(matrix[0:1], matrix[1:2])[0][0])
         # Rescale calibrated 0.15 - 0.75 range to 0 - 1
@@ -89,12 +104,13 @@ def compute_semantic_similarity(resume_text: str, jd_text: str) -> float:
     except Exception:
         return 0.50
 
+
 def calculate_match_score(
     resume_skills: List[str],
     resume_text: str,
     required_jd_skills: List[str],
     preferred_jd_skills: List[str],
-    jd_text: str
+    jd_text: str,
 ) -> Dict[str, Any]:
     """
     Formula 4.2.1:
@@ -130,30 +146,29 @@ def calculate_match_score(
     K = len(matched_keywords) / len(keywords) if keywords else 1.0
 
     # Composite score
-    raw_score = 100.0 * (
-        (WEIGHT_R * R) +
-        (WEIGHT_P * P) +
-        (WEIGHT_S * S) +
-        (WEIGHT_K * K)
-    )
+    raw_score = 100.0 * ((WEIGHT_R * R) + (WEIGHT_P * P) + (WEIGHT_S * S) + (WEIGHT_K * K))
     final_score = round(max(0.0, min(100.0, raw_score)), 1)
 
     # FR-RES-11: Gap report for missing skills with honest guidance
     gap_report = []
     for skill in missing_req:
-        gap_report.append({
-            "skill": skill,
-            "type": "required",
-            "action": "Hands-on project / study",
-            "guidance": f"Review core documentation for {skill} and implement a concrete project milestone demonstrating usage. Never invent claims on your resume."
-        })
+        gap_report.append(
+            {
+                "skill": skill,
+                "type": "required",
+                "action": "Hands-on project / study",
+                "guidance": f"Review core documentation for {skill} and implement a concrete project milestone demonstrating usage. Never invent claims on your resume.",
+            }
+        )
     for skill in missing_pref:
-        gap_report.append({
-            "skill": skill,
-            "type": "preferred",
-            "action": "Familiarity building",
-            "guidance": f"Explore introductory concepts and practical tutorials for {skill} to discuss in technical interviews."
-        })
+        gap_report.append(
+            {
+                "skill": skill,
+                "type": "preferred",
+                "action": "Familiarity building",
+                "guidance": f"Explore introductory concepts and practical tutorials for {skill} to discuss in technical interviews.",
+            }
+        )
 
     return {
         "score": final_score,
@@ -167,8 +182,8 @@ def calculate_match_score(
             "total_required_count": len(norm_req_skills),
             "matched_preferred_count": len(matched_pref),
             "total_preferred_count": len(norm_pref_skills),
-            "top_keywords_found": matched_keywords
+            "top_keywords_found": matched_keywords,
         },
         "missing_skills": gap_report,
-        "matched_skills": list(matched_req + matched_pref)
+        "matched_skills": list(matched_req + matched_pref),
     }

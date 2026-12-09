@@ -6,9 +6,13 @@ import asyncio
 from typing import Tuple, Dict, Any, Optional
 from .base import BaseLLMAdapter
 
+
 class OpenRouterAdapter(BaseLLMAdapter):
     def __init__(self, api_key: str, model_name: Optional[str] = None):
-        super().__init__("openrouter", model_name or os.getenv("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free"))
+        super().__init__(
+            "openrouter",
+            model_name or os.getenv("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free"),
+        )
         self.api_key = api_key
 
     def is_configured(self) -> bool:
@@ -22,22 +26,25 @@ class OpenRouterAdapter(BaseLLMAdapter):
         temperature: float = 0.7,
         timeout: float = 30.0,
         task: str = "",
-        **kwargs
+        **kwargs,
     ) -> Tuple[Dict[str, Any], int]:
         if not self.is_configured():
             raise ValueError("OpenRouter API key is not configured.")
 
         url = "https://openrouter.ai/api/v1/chat/completions"
         messages = [
-            {"role": "system", "content": system_prompt + "\nRespond with valid RFC 8259 JSON only."},
-            {"role": "user", "content": prompt}
+            {
+                "role": "system",
+                "content": system_prompt + "\nRespond with valid RFC 8259 JSON only.",
+            },
+            {"role": "user", "content": prompt},
         ]
 
         payload = {
             "model": self.model_name,
             "messages": messages,
             "temperature": temperature,
-            "response_format": {"type": "json_object"}
+            "response_format": {"type": "json_object"},
         }
 
         data_bytes = json.dumps(payload).encode("utf-8")
@@ -48,8 +55,8 @@ class OpenRouterAdapter(BaseLLMAdapter):
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {self.api_key}",
                 "HTTP-Referer": "https://github.com/career-platform",
-                "X-Title": "Career Platform"
-            }
+                "X-Title": "Career Platform",
+            },
         )
 
         def _do_request():
@@ -63,7 +70,7 @@ class OpenRouterAdapter(BaseLLMAdapter):
         choices = res.get("choices", [])
         if not choices:
             raise RuntimeError(f"OpenRouter returned no choices: {res}")
-        
+
         content = choices[0].get("message", {}).get("content", "")
         clean_text = content.strip()
         if clean_text.startswith("```json"):

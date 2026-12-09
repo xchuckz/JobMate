@@ -5,6 +5,7 @@ from fastapi import HTTPException, status
 import pdfplumber
 import docx
 
+
 def validate_magic_bytes(file_bytes: bytes, filename: str) -> str:
     """
     FR-RES-1: Upload PDF or DOCX up to 5 MB.
@@ -14,7 +15,7 @@ def validate_magic_bytes(file_bytes: bytes, filename: str) -> str:
     if len(file_bytes) > max_size:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"File exceeds maximum allowed size of 5 MB (received {len(file_bytes)/(1024*1024):.2f} MB)."
+            detail=f"File exceeds maximum allowed size of 5 MB (received {len(file_bytes) / (1024 * 1024):.2f} MB).",
         )
 
     fn = filename.lower()
@@ -23,7 +24,7 @@ def validate_magic_bytes(file_bytes: bytes, filename: str) -> str:
         if not file_bytes.startswith(b"%PDF"):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid file signature: Selected file extension is .pdf, but file content does not match the PDF magic header."
+                detail="Invalid file signature: Selected file extension is .pdf, but file content does not match the PDF magic header.",
             )
         return "pdf"
     elif fn.endswith(".docx"):
@@ -31,14 +32,15 @@ def validate_magic_bytes(file_bytes: bytes, filename: str) -> str:
         if not file_bytes.startswith(b"PK\x03\x04"):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid file signature: Selected file extension is .docx, but file content does not match the DOCX magic header."
+                detail="Invalid file signature: Selected file extension is .docx, but file content does not match the DOCX magic header.",
             )
         return "docx"
     else:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Unsupported file extension. Only text-based PDF (.pdf) and Microsoft Word (.docx) files are supported."
+            detail="Unsupported file extension. Only text-based PDF (.pdf) and Microsoft Word (.docx) files are supported.",
         )
+
 
 def extract_text_from_bytes(file_bytes: bytes, file_type: str) -> str:
     """
@@ -63,7 +65,7 @@ def extract_text_from_bytes(file_bytes: bytes, file_type: str) -> str:
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"Could not parse document structure: {str(e)}"
+            detail=f"Could not parse document structure: {str(e)}",
         )
 
     clean_text = raw_text.strip()
@@ -75,10 +77,11 @@ def extract_text_from_bytes(file_bytes: bytes, file_type: str) -> str:
                 "The document appears to be a scanned image or graphic PDF. "
                 "Optical Character Recognition (OCR) is out of scope for this MVP. "
                 "Please upload a text-based PDF or DOCX file."
-            )
+            ),
         )
 
     return clean_text
+
 
 def parse_resume_sections(text: str) -> Dict[str, Any]:
     """
@@ -88,8 +91,8 @@ def parse_resume_sections(text: str) -> Dict[str, Any]:
     lines = [line.strip() for line in text.split("\n") if line.strip()]
 
     # Basic Contact extraction
-    email_match = re.search(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,7}\b', text)
-    phone_match = re.search(r'(\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b', text)
+    email_match = re.search(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,7}\b", text)
+    phone_match = re.search(r"(\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b", text)
     name = lines[0] if lines else "Candidate"
     # Ensure name does not look like an email or header
     if email_match and email_match.group(0) in name:
@@ -99,7 +102,7 @@ def parse_resume_sections(text: str) -> Dict[str, Any]:
         "name": name,
         "email": email_match.group(0) if email_match else "",
         "phone": phone_match.group(0) if phone_match else "",
-        "location": ""
+        "location": "",
     }
 
     # Section segmentation heuristics
@@ -110,16 +113,27 @@ def parse_resume_sections(text: str) -> Dict[str, Any]:
         "experience": [],
         "education": [],
         "projects": [],
-        "certifications": []
+        "certifications": [],
     }
 
     section_keywords = {
         "skills": ["skills", "technical skills", "technologies", "core competencies"],
-        "experience": ["experience", "employment history", "work experience", "professional experience"],
-        "education": ["education", "academic background", "qualifications", "university", "degrees"],
+        "experience": [
+            "experience",
+            "employment history",
+            "work experience",
+            "professional experience",
+        ],
+        "education": [
+            "education",
+            "academic background",
+            "qualifications",
+            "university",
+            "degrees",
+        ],
         "projects": ["projects", "personal projects", "key projects", "open source"],
         "certifications": ["certifications", "licenses", "certificates", "courses"],
-        "summary": ["summary", "professional summary", "about me", "profile"]
+        "summary": ["summary", "professional summary", "about me", "profile"],
     }
 
     for line in lines[1:]:
@@ -141,7 +155,7 @@ def parse_resume_sections(text: str) -> Dict[str, Any]:
     for exp_line in sections["experience"]:
         # If looks like a bullet
         if exp_line.startswith(("-", "•", "*", "–")) or (current_role and len(exp_line) > 30):
-            clean_b = re.sub(r'^[-•*–\s]+', '', exp_line).strip()
+            clean_b = re.sub(r"^[-•*–\s]+", "", exp_line).strip()
             if current_role:
                 current_role["bullets"].append(clean_b)
             else:
@@ -152,7 +166,7 @@ def parse_resume_sections(text: str) -> Dict[str, Any]:
                 "title": exp_line,
                 "organisation": "",
                 "dates": "",
-                "bullets": []
+                "bullets": [],
             }
             exp_bullets.append(current_role)
 
@@ -162,24 +176,28 @@ def parse_resume_sections(text: str) -> Dict[str, Any]:
         if isinstance(item, dict):
             clean_exp_list.append(item)
         elif isinstance(item, str):
-            clean_exp_list.append({
-                "title": "Software Engineer",
-                "organisation": "Previous Organisation",
-                "dates": "Recent",
-                "bullets": [item]
-            })
+            clean_exp_list.append(
+                {
+                    "title": "Software Engineer",
+                    "organisation": "Previous Organisation",
+                    "dates": "Recent",
+                    "bullets": [item],
+                }
+            )
 
     if not clean_exp_list and sections["experience"]:
-        clean_exp_list = [{
-            "title": "Experience",
-            "organisation": "",
-            "dates": "",
-            "bullets": [line for line in sections["experience"] if len(line) > 15]
-        }]
+        clean_exp_list = [
+            {
+                "title": "Experience",
+                "organisation": "",
+                "dates": "",
+                "bullets": [line for line in sections["experience"] if len(line) > 15],
+            }
+        ]
 
     # Skills extraction: explicit skills section first, otherwise extract from full text via taxonomy
     skills_text = " ".join(sections["skills"])
-    raw_skill_tokens = [s.strip() for s in re.split(r'[,|;•\n]', skills_text) if s.strip()]
+    raw_skill_tokens = [s.strip() for s in re.split(r"[,|;•\n]", skills_text) if s.strip()]
     if not raw_skill_tokens:
         try:
             try:
@@ -195,7 +213,11 @@ def parse_resume_sections(text: str) -> Dict[str, Any]:
         "summary": " ".join(sections["summary"][:5]),
         "skills": list(dict.fromkeys(raw_skill_tokens)),
         "experience": clean_exp_list,
-        "education": [{"degree": edu, "institution": "", "year": ""} for edu in sections["education"][:3]] if sections["education"] else [],
-        "projects": [{"name": p[:50], "description": p} for p in sections["projects"][:4]] if sections["projects"] else [],
-        "certifications": sections["certifications"]
+        "education": [{"degree": edu, "institution": "", "year": ""} for edu in sections["education"][:3]]
+        if sections["education"]
+        else [],
+        "projects": [{"name": p[:50], "description": p} for p in sections["projects"][:4]]
+        if sections["projects"]
+        else [],
+        "certifications": sections["certifications"],
     }

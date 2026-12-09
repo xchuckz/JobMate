@@ -4,16 +4,18 @@ import hashlib
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
-from fastapi import HTTPException, status, Depends
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi import HTTPException, status
+from fastapi.security import HTTPBearer
 from .config import settings
 
 ph = PasswordHasher()
 security_bearer = HTTPBearer(auto_error=False)
 
+
 def hash_password(password: str) -> str:
     """Argon2id password hashing (FR-AUTH-1, Security requirements)."""
     return ph.hash(password)
+
 
 def verify_password(hashed_password: str, plain_password: str) -> bool:
     try:
@@ -22,6 +24,7 @@ def verify_password(hashed_password: str, plain_password: str) -> bool:
         return False
     except Exception:
         return False
+
 
 def create_access_token(user_id: str, email: str, is_operator: bool = False) -> str:
     """Issues 15-minute JWT access token (FR-AUTH-2)."""
@@ -33,9 +36,10 @@ def create_access_token(user_id: str, email: str, is_operator: bool = False) -> 
         "is_operator": is_operator,
         "iat": now,
         "exp": expires,
-        "type": "access"
+        "type": "access",
     }
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+
 
 def generate_refresh_token() -> tuple[str, str, datetime.datetime]:
     """
@@ -44,11 +48,15 @@ def generate_refresh_token() -> tuple[str, str, datetime.datetime]:
     """
     raw = str(uuid.uuid4()) + str(uuid.uuid4())
     token_hash = hashlib.sha256(raw.encode("utf-8")).hexdigest()
-    expires_at = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=settings.refresh_token_expire_days)
+    expires_at = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(
+        days=settings.refresh_token_expire_days
+    )
     return raw, token_hash, expires_at
+
 
 def hash_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
 
 def decode_access_token(token: str) -> dict:
     try:

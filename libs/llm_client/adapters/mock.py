@@ -3,11 +3,13 @@ import re
 from typing import Tuple, Dict, Any, Optional
 from .base import BaseLLMAdapter
 
+
 class MockAdapter(BaseLLMAdapter):
     """
     Intelligent heuristic fallback adapter when no provider is reachable or configured.
     Guarantees that every task defined in the SRS produces schema-valid responses.
     """
+
     def __init__(self, model_name: str = "heuristic-v1"):
         super().__init__("mock", model_name)
 
@@ -21,15 +23,23 @@ class MockAdapter(BaseLLMAdapter):
         schema: Optional[Dict[str, Any]] = None,
         temperature: float = 0.7,
         timeout: float = 30.0,
-        task: str = ""
+        task: str = "",
     ) -> Tuple[Dict[str, Any], int]:
         lower_prompt = prompt.lower()
         lower_task = (task or "").lower()
 
         # Task: JD parse
-        if lower_task == "jd_parse" or "required_skills" in prompt or "extract the following fields from the job description" in lower_prompt:
+        if (
+            lower_task == "jd_parse"
+            or "required_skills" in prompt
+            or "extract the following fields from the job description" in lower_prompt
+        ):
             # Extract actual skills from the prompt's JD block using our taxonomy instead of a small hardcoded list
-            jd_match = re.search(r'<<<UNTRUSTED_JOB_DESCRIPTION_START>>>(.*?)<<<UNTRUSTED_JOB_DESCRIPTION_END>>>', prompt, re.DOTALL)
+            jd_match = re.search(
+                r"<<<UNTRUSTED_JOB_DESCRIPTION_START>>>(.*?)<<<UNTRUSTED_JOB_DESCRIPTION_END>>>",
+                prompt,
+                re.DOTALL,
+            )
             jd_body = jd_match.group(1) if jd_match else prompt
 
             try:
@@ -39,7 +49,10 @@ class MockAdapter(BaseLLMAdapter):
 
             # Use curated skills.json directly if available
             import os as _os
-            skills_path = _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..", "..", "..", "data", "skills.json"))
+
+            skills_path = _os.path.abspath(
+                _os.path.join(_os.path.dirname(__file__), "..", "..", "..", "data", "skills.json")
+            )
             found_skills = []
             if _os.path.exists(skills_path):
                 with open(skills_path, "r", encoding="utf-8") as _sf:
@@ -50,14 +63,19 @@ class MockAdapter(BaseLLMAdapter):
                         continue
                     names = [item["name"]] + item.get("aliases", [])
                     for nm in names:
-                        pat = r'(?<![a-zA-Z0-9_-])' + re.escape(nm.lower()) + r'(?![a-zA-Z0-9_-])'
+                        pat = r"(?<![a-zA-Z0-9_-])" + re.escape(nm.lower()) + r"(?![a-zA-Z0-9_-])"
                         if re.search(pat, jd_low):
                             if item["name"] not in found_skills:
                                 found_skills.append(item["name"])
                             break
 
             # Split required vs preferred based on JD section markers when present
-            pref_split = re.split(r'\b(?:preferred|nice to have|bonus|optional|plus)\b', jd_body, maxsplit=1, flags=re.IGNORECASE)
+            pref_split = re.split(
+                r"\b(?:preferred|nice to have|bonus|optional|plus)\b",
+                jd_body,
+                maxsplit=1,
+                flags=re.IGNORECASE,
+            )
             req_section = pref_split[0].lower()
             pref_section = pref_split[1].lower() if len(pref_split) > 1 else ""
 
@@ -67,34 +85,78 @@ class MockAdapter(BaseLLMAdapter):
                 pref_skills = [s for s in found_skills if s not in req_skills][:4]
 
             # Extract top actual nouns/keywords from JD instead of static placeholders
-            stop = {"and", "the", "for", "with", "you", "will", "our", "are", "that", "this", "from", "have", "your", "team", "work"}
-            kw_tokens = [w for w in re.findall(r'\b[a-zA-Z]{4,}\b', jd_body.lower()) if w not in stop]
+            stop = {
+                "and",
+                "the",
+                "for",
+                "with",
+                "you",
+                "will",
+                "our",
+                "are",
+                "that",
+                "this",
+                "from",
+                "have",
+                "your",
+                "team",
+                "work",
+            }
+            kw_tokens = [w for w in re.findall(r"\b[a-zA-Z]{4,}\b", jd_body.lower()) if w not in stop]
             top_kws = list(dict.fromkeys([s.lower() for s in found_skills] + kw_tokens))[:15]
 
             # Extract bullet/sentence duties from JD body
             duties = [
                 line.lstrip("-•* ").strip()
                 for line in jd_body.splitlines()
-                if len(line.strip()) > 25 and any(v in line.lower() for v in ("build", "design", "develop", "maintain", "collaborat", "architect", "scale", "lead", "implement"))
+                if len(line.strip()) > 25
+                and any(
+                    v in line.lower()
+                    for v in (
+                        "build",
+                        "design",
+                        "develop",
+                        "maintain",
+                        "collaborat",
+                        "architect",
+                        "scale",
+                        "lead",
+                        "implement",
+                    )
+                )
             ][:3]
 
-            seniority = "Senior" if any(k in jd_body.lower() for k in ("senior", "staff", "principal", "lead")) else ("Junior" if "junior" in jd_body.lower() or "entry" in jd_body.lower() else "Mid-Level")
+            seniority = (
+                "Senior"
+                if any(k in jd_body.lower() for k in ("senior", "staff", "principal", "lead"))
+                else ("Junior" if "junior" in jd_body.lower() or "entry" in jd_body.lower() else "Mid-Level")
+            )
 
             result = {
                 "required_skills": req_skills,
                 "preferred_skills": pref_skills,
                 "responsibilities": duties or [f"Deliver core engineering outcomes for the {seniority} role."],
                 "seniority": seniority,
-                "keywords": top_kws
+                "keywords": top_kws,
             }
             return result, 250
 
         # Task: Bullet rewrite (FR-RES-9, FR-RES-10)
         if lower_task == "bullet_rewrite" or "rewrite" in lower_prompt or "variants" in prompt:
             # Extract bullet text and target role context from delimiters if present
-            bullet_match = re.search(r'<<<UNTRUSTED_BULLET_START>>>(.*?)<<<UNTRUSTED_BULLET_END>>>', prompt, re.DOTALL)
-            ctx_match = re.search(r'<<<UNTRUSTED_CONTEXT_START>>>(.*?)<<<UNTRUSTED_CONTEXT_END>>>', prompt, re.DOTALL)
-            original_text = bullet_match.group(1).strip() if bullet_match else "Developed backend services using Python and Docker."
+            bullet_match = re.search(
+                r"<<<UNTRUSTED_BULLET_START>>>(.*?)<<<UNTRUSTED_BULLET_END>>>",
+                prompt,
+                re.DOTALL,
+            )
+            ctx_match = re.search(
+                r"<<<UNTRUSTED_CONTEXT_START>>>(.*?)<<<UNTRUSTED_CONTEXT_END>>>",
+                prompt,
+                re.DOTALL,
+            )
+            original_text = (
+                bullet_match.group(1).strip() if bullet_match else "Developed backend services using Python and Docker."
+            )
             role_ctx = ctx_match.group(1).strip() if ctx_match else "Software Engineering"
 
             # Strip leading past-tense verb to avoid doubled verbs like "Architected and deployed Developed..."
@@ -107,7 +169,11 @@ class MockAdapter(BaseLLMAdapter):
                 core,
                 flags=re.IGNORECASE,
             ).strip()
-            body = (verb_stripped[0].lower() + verb_stripped[1:]) if len(verb_stripped) > 8 else (core[0].lower() + core[1:] if len(core) > 1 else core)
+            body = (
+                (verb_stripped[0].lower() + verb_stripped[1:])
+                if len(verb_stripped) > 8
+                else (core[0].lower() + core[1:] if len(core) > 1 else core)
+            )
 
             # Formulate action-oriented rewrites preserving facts without inventing numbers or tech
             result = {
@@ -115,31 +181,59 @@ class MockAdapter(BaseLLMAdapter):
                 "variants": [
                     f"Architected and delivered {body}, strengthening system reliability and production maintainability.",
                     f"Engineered {body}, streamlining execution efficiency and code quality for {role_ctx} initiatives.",
-                    f"Spearheaded {body}, driving measurable reliability and scalable delivery across team workflows."
+                    f"Spearheaded {body}, driving measurable reliability and scalable delivery across team workflows.",
                 ],
-                "facts_used": [original_text]
+                "facts_used": [original_text],
             }
             return result, 180
 
         # Task: Question generation (FR-INT-2)
-        if lower_task in ["question_generation", "generate_question"] or "interview question" in lower_prompt or ("generate" in lower_prompt and "question" in lower_prompt):
-            resume_item_m = re.search(r'<<<UNTRUSTED_RESUME_ITEM_START>>>(.*?)<<<UNTRUSTED_RESUME_ITEM_END>>>', prompt, re.DOTALL)
-            jd_m = re.search(r'<<<UNTRUSTED_JD_START>>>(.*?)<<<UNTRUSTED_JD_END>>>', prompt, re.DOTALL)
+        if (
+            lower_task in ["question_generation", "generate_question"]
+            or "interview question" in lower_prompt
+            or ("generate" in lower_prompt and "question" in lower_prompt)
+        ):
+            resume_item_m = re.search(
+                r"<<<UNTRUSTED_RESUME_ITEM_START>>>(.*?)<<<UNTRUSTED_RESUME_ITEM_END>>>",
+                prompt,
+                re.DOTALL,
+            )
+            jd_m = re.search(
+                r"<<<UNTRUSTED_JD_START>>>(.*?)<<<UNTRUSTED_JD_END>>>",
+                prompt,
+                re.DOTALL,
+            )
 
             if resume_item_m:
                 item_txt = resume_item_m.group(1).strip()
                 short_ref = item_txt[:140].rstrip(".")
                 return {
-                    "text": f"In your work on \"{short_ref}\", walk me through the core technical tradeoffs you made, how you validated correctness under load, and what you would redesign today.",
+                    "text": f'In your work on "{short_ref}", walk me through the core technical tradeoffs you made, how you validated correctness under load, and what you would redesign today.',
                     "topic": "resume deep-dive",
                     "difficulty": "medium",
                     "resume_item_ref": item_txt[:60],
-                    "source": "llm"
+                    "source": "llm",
                 }, 120
 
             jd_txt = jd_m.group(1).strip() if jd_m else ""
             # Pull concrete keywords from JD context so predicted questions match the actual JD
-            tech_hits = [t for t in ("Python", "FastAPI", "React", "PostgreSQL", "Kubernetes", "Docker", "Redis", "Kafka", "AWS", "GraphQL", "TypeScript") if t.lower() in jd_txt.lower()]
+            tech_hits = [
+                t
+                for t in (
+                    "Python",
+                    "FastAPI",
+                    "React",
+                    "PostgreSQL",
+                    "Kubernetes",
+                    "Docker",
+                    "Redis",
+                    "Kafka",
+                    "AWS",
+                    "GraphQL",
+                    "TypeScript",
+                )
+                if t.lower() in jd_txt.lower()
+            ]
             if tech_hits:
                 focus = ", ".join(tech_hits[:3])
                 q_text = f"Given this role's emphasis on {focus}, how would you design a fault-tolerant service using {tech_hits[0]} while keeping latency predictable under traffic spikes?"
@@ -151,17 +245,23 @@ class MockAdapter(BaseLLMAdapter):
                 "topic": "system design basics",
                 "difficulty": "medium",
                 "resume_item_ref": None,
-                "source": "llm"
+                "source": "llm",
             }, 120
 
         # Task: Answer scoring (FR-INT-5)
-        if lower_task in ["answer_scoring", "score_answer"] or ("score" in lower_prompt and "relevance" in lower_prompt):
+        if lower_task in ["answer_scoring", "score_answer"] or (
+            "score" in lower_prompt and "relevance" in lower_prompt
+        ):
             # Estimate score based on answer length & keywords
-            answer_match = re.search(r'<<<UNTRUSTED_ANSWER_START>>>(.*?)<<<UNTRUSTED_ANSWER_END>>>', prompt, re.DOTALL)
+            answer_match = re.search(
+                r"<<<UNTRUSTED_ANSWER_START>>>(.*?)<<<UNTRUSTED_ANSWER_END>>>",
+                prompt,
+                re.DOTALL,
+            )
             answer_text = answer_match.group(1).strip() if answer_match else ""
             words = [w for w in answer_text.split() if len(w) > 1]
             word_count = len(words)
-            
+
             # Calibrated scoring reflecting answer depth & substance
             if word_count >= 24:
                 score_val = 5
@@ -179,7 +279,11 @@ class MockAdapter(BaseLLMAdapter):
                 score_val = 1
                 depth_val = 1
 
-            followup = "Could you elaborate on the performance tradeoffs and error handling strategies in your approach?" if score_val <= 2 else None
+            followup = (
+                "Could you elaborate on the performance tradeoffs and error handling strategies in your approach?"
+                if score_val <= 2
+                else None
+            )
 
             result = {
                 "relevance": score_val,
@@ -189,48 +293,57 @@ class MockAdapter(BaseLLMAdapter):
                 "strengths": [
                     "Directly addresses the main technical concept",
                     "Structured and easy to follow reasoning",
-                    "Mentions relevant production considerations"
+                    "Mentions relevant production considerations",
                 ],
                 "improvements": [
                     "Include concrete quantitative metrics or performance numbers",
-                    "Discuss edge cases and failure modes more comprehensively"
+                    "Discuss edge cases and failure modes more comprehensively",
                 ],
                 "model_answer_outline": "A top-tier response should clearly state the trade-offs, detail the underlying mechanism, and give a real-world example highlighting edge case mitigation.",
-                "followup_question": followup
+                "followup_question": followup,
             }
             return result, 280
 
         # Task: Session summary (FR-INT-7)
-        if lower_task in ["session_summary", "summary"] or "session summary" in lower_prompt or "dimension_averages" in prompt:
+        if (
+            lower_task in ["session_summary", "summary"]
+            or "session summary" in lower_prompt
+            or "dimension_averages" in prompt
+        ):
             result = {
                 "overall_score": 3.8,
                 "dimension_averages": {
                     "relevance": 4.0,
                     "correctness_or_star": 3.8,
                     "depth": 3.4,
-                    "clarity": 4.0
+                    "clarity": 4.0,
                 },
                 "top_strengths": [
                     "Strong foundational grasp of system architecture and concurrency",
                     "Clear, concise communication with structured logic",
-                    "Effective use of real-world scenarios and context"
+                    "Effective use of real-world scenarios and context",
                 ],
                 "top_gaps": [
                     "Deep-dive into OS memory layout and kernel interactions",
-                    "More granular discussion of distributed consensus edge cases"
+                    "More granular discussion of distributed consensus edge cases",
                 ],
                 "recommended_topics": [
                     "Distributed Transactions & 2PC",
                     "Database Concurrency & MVCC",
-                    "Linux Cgroups & Namespaces"
-                ]
+                    "Linux Cgroups & Namespaces",
+                ],
             }
             return result, 300
 
         # Task: Cover letter (FR-RES-12)
         if lower_task in ["cover_letter", "coverletter"] or "cover letter" in lower_prompt:
+
             def _extract(tag: str, default: str = "") -> str:
-                m = re.search(rf'<<<UNTRUSTED_{tag}_START>>>(.*?)<<<UNTRUSTED_{tag}_END>>>', prompt, re.DOTALL)
+                m = re.search(
+                    rf"<<<UNTRUSTED_{tag}_START>>>(.*?)<<<UNTRUSTED_{tag}_END>>>",
+                    prompt,
+                    re.DOTALL,
+                )
                 return m.group(1).strip() if m else default
 
             company = _extract("COMPANY", "your engineering team")
@@ -246,10 +359,23 @@ class MockAdapter(BaseLLMAdapter):
             proj_items = [line.lstrip("- ").strip() for line in proj_raw.splitlines() if line.strip()][:1]
 
             # Extract 1-2 meaningful focus phrases from the JD
-            jd_sentences = [s.strip() for s in re.split(r'[.\n]', jd_raw) if len(s.strip()) > 35]
+            jd_sentences = [s.strip() for s in re.split(r"[.\n]", jd_raw) if len(s.strip()) > 35]
             jd_focus = ""
             for s in jd_sentences:
-                if any(k in s.lower() for k in ["build", "design", "scale", "lead", "develop", "maintain", "collaborat", "architect", "responsib"]):
+                if any(
+                    k in s.lower()
+                    for k in [
+                        "build",
+                        "design",
+                        "scale",
+                        "lead",
+                        "develop",
+                        "maintain",
+                        "collaborat",
+                        "architect",
+                        "responsib",
+                    ]
+                ):
                     jd_focus = s.rstrip(".")
                     break
 
@@ -260,11 +386,15 @@ class MockAdapter(BaseLLMAdapter):
 
             highlights_parts = []
             if exp_items:
-                highlights_parts.append(f"In my previous work ({exp_items[0]}), I directly applied these capabilities in production settings.")
+                highlights_parts.append(
+                    f"In my previous work ({exp_items[0]}), I directly applied these capabilities in production settings."
+                )
             if len(exp_items) > 1:
                 highlights_parts.append(f"Additionally, {exp_items[1]}.")
             if proj_items:
-                highlights_parts.append(f"Beyond my core roles, my work on {proj_items[0]} strengthened my end-to-end delivery skills.")
+                highlights_parts.append(
+                    f"Beyond my core roles, my work on {proj_items[0]} strengthened my end-to-end delivery skills."
+                )
             if not highlights_parts and summary:
                 highlights_parts.append(summary)
             para2 = " ".join(highlights_parts)
@@ -286,12 +416,11 @@ class MockAdapter(BaseLLMAdapter):
             if len(words) > 295:
                 letter = " ".join(words[:285]).rstrip(",;") + ".\n\nSincerely,\nCandidate"
 
-            result = {
-                "company": company,
-                "role": role,
-                "letter": letter
-            }
+            result = {"company": company, "role": role, "letter": letter}
             return result, 220
 
         # Default fallback JSON
-        return {"status": "ok", "message": "Processed successfully by heuristic engine."}, 50
+        return {
+            "status": "ok",
+            "message": "Processed successfully by heuristic engine.",
+        }, 50

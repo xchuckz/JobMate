@@ -14,8 +14,10 @@ __pycache__/
 
 # Environment & secrets
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+k8s/base/secrets.yaml
+k8s/overlays/*/secrets.yaml
 
 # Frontend dependencies & build output
 web/node_modules/
@@ -25,3 +27,4 @@ web/dist/
 .DS_Store
 Thumbs.db
 *.log
+k8s/base/secrets.yaml
