@@ -25,3 +25,4 @@ web/dist/
 .DS_Store
 Thumbs.db
 *.log
+k8s/base/secrets.yaml
