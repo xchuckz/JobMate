@@ -30,13 +30,23 @@ export default function App() {
 
   useEffect(() => {
     const token = getStoredToken();
-    if (!token) {
-      setLoadingUser(false);
+    if (token) {
+      api.getMe()
+        .then(u => setUser(u))
+        .catch(() => {
+          setStoredToken('');
+          setUser(null);
+        })
+        .finally(() => setLoadingUser(false));
       return;
     }
 
-    api.getMe()
-      .then(u => setUser(u))
+    // Restore session silently via HttpOnly refresh cookie
+    api.refresh()
+      .then(data => {
+        setStoredToken(data.access_token);
+        setUser(data.user);
+      })
       .catch(() => {
         setStoredToken('');
         setUser(null);

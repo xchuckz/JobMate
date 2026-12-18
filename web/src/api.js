@@ -1,17 +1,15 @@
 // API client for Career Platform Gateway
+// Access token is kept strictly in JS memory (never localStorage) while refresh token lives in an HttpOnly cookie.
 
 const API_BASE = '/api/v1';
+let _accessToken = '';
 
 export function getStoredToken() {
-  return localStorage.getItem('cp_token') || '';
+  return _accessToken;
 }
 
 export function setStoredToken(token) {
-  if (token) {
-    localStorage.setItem('cp_token', token);
-  } else {
-    localStorage.removeItem('cp_token');
-  }
+  _accessToken = token || '';
 }
 
 async function parseResponse(res) {
@@ -56,18 +54,26 @@ export async function request(endpoint, options = {}) {
 
   let res = await fetch(`${API_BASE}${endpoint}`, {
     ...options,
+    credentials: 'include',
     headers
   });
 
-  if (res.status === 401) {
-    // Attempt token refresh
+  if (res.status === 401 && endpoint !== '/auth/refresh') {
+    // Attempt token refresh via HttpOnly cookie
     try {
-      const refreshRes = await fetch(`${API_BASE}/auth/refresh`, { method: 'POST' });
+      const refreshRes = await fetch(`${API_BASE}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include'
+      });
       if (refreshRes.ok) {
         const data = await refreshRes.json();
         setStoredToken(data.access_token);
         headers['Authorization'] = `Bearer ${data.access_token}`;
-        res = await fetch(`${API_BASE}${endpoint}`, { ...options, headers });
+        res = await fetch(`${API_BASE}${endpoint}`, {
+          ...options,
+          credentials: 'include',
+          headers
+        });
       }
     } catch (e) {
       setStoredToken('');
@@ -81,6 +87,7 @@ export const api = {
   // Auth
   register: (email, password) => request('/auth/register', { method: 'POST', body: JSON.stringify({ email, password }) }),
   login: (email, password) => request('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
+  refresh: () => request('/auth/refresh', { method: 'POST' }),
   logout: () => request('/auth/logout', { method: 'POST' }),
   getMe: () => request('/auth/me'),
   updateProfile: (profile) => request('/auth/me', { method: 'PATCH', body: JSON.stringify(profile) }),
@@ -109,6 +116,8 @@ export const api = {
     request(`/analyses/${analysis_id}/rewrite`, { method: 'POST', body: JSON.stringify({ bullet_text, job_context, resume_id }) }),
   rewriteResumeBullet: (resume_id, bullet_text, job_context) =>
     request(`/resumes/${resume_id}/rewrite`, { method: 'POST', body: JSON.stringify({ bullet_text, job_context, resume_id }) }),
+  saveTailoredResume: (analysis_id, content) =>
+    request(`/analyses/${analysis_id}/tailor`, { method: 'POST', body: JSON.stringify(content) }),
   generateCoverLetter: (analysis_id) => request(`/analyses/${analysis_id}/cover-letter`, { method: 'POST' }),
   exportResume: (analysis_id, format) =>
     request(`/analyses/${analysis_id}/export?format=${encodeURIComponent(format)}`, { method: 'POST' }),

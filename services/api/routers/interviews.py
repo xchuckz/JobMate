@@ -1,11 +1,9 @@
-import sys
-import os
 import json
-import asyncio
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 
 from ..database import get_db
 from ..models import (
@@ -18,52 +16,71 @@ from ..models import (
     QuestionReport,
 )
 from ..schemas import InterviewSessionCreate, AnswerSubmitRequest
+from ..service_loader import load_service_module
 from .auth import get_current_user
 
-# Import interview service logic
-sys.path.insert(
-    0,
-    os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "interview-service")),
-)
-try:
-    from generator import generate_interview_question
-    from scorer import score_candidate_answer
-    from summary import compute_session_summary
-except ImportError:
-    pass
+_gen_mod = load_service_module("interview-service", "generator")
+_scorer_mod = load_service_module("interview-service", "scorer")
+_summary_mod = load_service_module("interview-service", "summary")
+
+generate_interview_question = _gen_mod.generate_interview_question
+qbank = _gen_mod.qbank
+score_candidate_answer = _scorer_mod.score_candidate_answer
+compute_session_summary = _summary_mod.compute_session_summary
 
 router = APIRouter(prefix="/interviews", tags=["Interview Room"])
 
 
-def _load_db_company_questions(db: Session, user_id: str) -> List[Dict[str, Any]]:
-    """Fetch approved community/curated company questions plus this user's own pending reports."""
-    rows = db.query(CompanyQuestion).all()
-    user_pending_ids = {
-        r.question_id for r in db.query(QuestionReport.question_id).filter(QuestionReport.submitted_by == user_id).all()
-    }
-    items = []
-    for cq in rows:
-        if cq.status != "approved" and cq.id not in user_pending_ids:
-            continue
-        items.append(
-            {
-                "id": cq.id,
-                "company": cq.company_name,
-                "role": cq.role_name,
-                "round_type": cq.round_type,
-                "topic": cq.topic,
-                "difficulty": cq.difficulty,
-                "text": cq.text,
-                "year_reported": cq.year_reported,
-                "report_count": cq.report_count,
-                "provenance_label": (
-                    f"Reported by {cq.report_count} candidates ({cq.year_reported})"
-                    if cq.source_type != "generated"
-                    else "Predicted from the job description"
-                ),
-            }
-        )
-    return items
+def _load_db_company_questions(db: Session, user_id: str, company: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Fetch approved community/curated company questions plus this user's own reports via SQL."""
+    user_pending_ids = [
+        r.question_id
+        for r in db.query(QuestionReport.question_id).filter(QuestionReport.submitted_by == user_id).all()
+        if r.question_id
+    ]
+    query = db.query(CompanyQuestion)
+    if user_pending_ids:
+        query = query.filter(or_(CompanyQuestion.status == "approved", CompanyQuestion.id.in_(user_pending_ids)))
+    else:
+        query = query.filter(CompanyQuestion.status == "approved")
+
+    if company:
+        norm_c = qbank.normalize_company(company)
+        query = query.filter(CompanyQuestion.company_name.ilike(f"%{norm_c}%"))
+
+    rows = query.order_by(CompanyQuestion.report_count.desc(), CompanyQuestion.year_reported.desc()).limit(50).all()
+    return [
+        {
+            "id": cq.id,
+            "company": cq.company_name,
+            "role": cq.role_name,
+            "round_type": cq.round_type,
+            "topic": cq.topic,
+            "difficulty": cq.difficulty,
+            "text": cq.text,
+            "year_reported": cq.year_reported,
+            "report_count": cq.report_count,
+            "provenance_label": (
+                f"Reported by {cq.report_count} candidates ({cq.year_reported})"
+                if cq.source_type != "generated"
+                else "Predicted from the job description"
+            ),
+        }
+        for cq in rows
+    ]
+
+
+def _get_recent_user_questions(db: Session, user_id: str, limit: int = 40) -> List[str]:
+    """Retrieve recently asked questions across prior sessions to avoid cross-session repeats."""
+    recent_turns = (
+        db.query(InterviewTurn.question)
+        .join(InterviewSession, InterviewTurn.session_id == InterviewSession.id)
+        .filter(InterviewSession.user_id == user_id)
+        .order_by(InterviewTurn.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    return [row[0] for row in recent_turns if row[0]]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -93,7 +110,8 @@ async def create_interview_session(
             if not req.role:
                 req.role = j.title
 
-    db_company_qs = _load_db_company_questions(db, user.id)
+    db_company_qs = _load_db_company_questions(db, user.id, req.company)
+    prior_asked = _get_recent_user_questions(db, user.id)
 
     first_q = await generate_interview_question(
         mode=req.mode,
@@ -104,7 +122,7 @@ async def create_interview_session(
         role=req.role,
         resume_data=resume_data,
         jd_text=jd_text,
-        asked_questions=[],
+        asked_questions=prior_asked,
         extra_company_questions=db_company_qs,
     )
 
@@ -309,7 +327,7 @@ async def submit_answer(
         target_count = int(meta.get("question_count", 5))
         answered_non_fu = len([t for t in session.turns if not t.question_meta.get("is_followup", False)])
         if answered_non_fu < target_count:
-            asked = [t.question for t in session.turns]
+            asked = list(dict.fromkeys([t.question for t in session.turns] + _get_recent_user_questions(db, user.id)))
             resume_data = None
             if meta.get("resume_id"):
                 r = db.query(Resume).filter(Resume.id == meta["resume_id"], Resume.user_id == user.id).first()
@@ -327,7 +345,7 @@ async def submit_answer(
                 )
                 if j:
                     jd_text = j.raw_text
-            db_company_qs = _load_db_company_questions(db, user.id)
+            db_company_qs = _load_db_company_questions(db, user.id, session.company)
 
             next_q = await generate_interview_question(
                 mode=session.mode,
@@ -433,11 +451,8 @@ async def stream_question(
     text = target_turn.question
 
     async def event_generator():
-        words = text.split(" ")
-        for i, word in enumerate(words):
-            chunk = word + (" " if i < len(words) - 1 else "")
-            payload = json.dumps({"chunk": chunk, "done": (i == len(words) - 1)})
-            yield f"data: {payload}\n\n"
-            await asyncio.sleep(0.012)
+        # Emit SSE payload immediately without artificial per-word sleep
+        payload = json.dumps({"chunk": text, "question_meta": target_turn.question_meta, "done": True})
+        yield f"data: {payload}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")

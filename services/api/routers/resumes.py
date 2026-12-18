@@ -1,6 +1,4 @@
 import re
-import sys
-import os
 from fastapi import (
     APIRouter,
     Depends,
@@ -16,7 +14,7 @@ from sqlalchemy.orm import Session
 from typing import List, Dict, Any
 
 from ..database import get_db
-from ..models import Resume, JobDescription, Analysis, User
+from ..models import Resume, JobDescription, Analysis, TailoredResume, User
 from ..schemas import (
     ResumeResponse,
     JDResponse,
@@ -26,28 +24,24 @@ from ..schemas import (
     RewriteRequest,
     RewriteResponse,
 )
+from ..service_loader import load_service_module
 from .auth import get_current_user
 
-# Import service modules
-sys.path.insert(
-    0,
-    os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "resume-service")),
-)
-try:
-    from parser import (
-        validate_magic_bytes,
-        extract_text_from_bytes,
-        parse_resume_sections,
-    )
-    from matcher import calculate_match_score, taxonomy
-    from rewriter import suggest_bullet_rewrites, generate_tailored_cover_letter
-    from exporter import (
-        export_resume_to_docx,
-        export_resume_to_html,
-        export_resume_to_pdf,
-    )
-except ImportError:
-    pass
+_parser_mod = load_service_module("resume-service", "parser")
+_matcher_mod = load_service_module("resume-service", "matcher")
+_rewriter_mod = load_service_module("resume-service", "rewriter")
+_exporter_mod = load_service_module("resume-service", "exporter")
+
+validate_magic_bytes = _parser_mod.validate_magic_bytes
+extract_text_from_bytes = _parser_mod.extract_text_from_bytes
+parse_resume_sections = _parser_mod.parse_resume_sections
+calculate_match_score = _matcher_mod.calculate_match_score
+taxonomy = _matcher_mod.taxonomy
+suggest_bullet_rewrites = _rewriter_mod.suggest_bullet_rewrites
+generate_tailored_cover_letter = _rewriter_mod.generate_tailored_cover_letter
+export_resume_to_docx = _exporter_mod.export_resume_to_docx
+export_resume_to_html = _exporter_mod.export_resume_to_html
+export_resume_to_pdf = _exporter_mod.export_resume_to_pdf
 
 router = APIRouter(tags=["Resumes & Analysis"])
 
@@ -402,6 +396,31 @@ async def generate_cover_letter(
     )
 
 
+@router.post("/analyses/{analysis_id}/tailor")
+def save_tailored_resume(
+    analysis_id: str,
+    content: Dict[str, Any],
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Persist tailored resume content for a specific analysis (used by exports)."""
+    analysis = (
+        db.query(Analysis).join(Analysis.resume).filter(Analysis.id == analysis_id, Resume.user_id == user.id).first()
+    )
+    if not analysis:
+        raise HTTPException(status_code=404, detail="Analysis not found")
+
+    tailored = db.query(TailoredResume).filter(TailoredResume.analysis_id == analysis_id).first()
+    if tailored:
+        tailored.content = content
+    else:
+        tailored = TailoredResume(analysis_id=analysis_id, content=content)
+        db.add(tailored)
+    db.commit()
+    db.refresh(tailored)
+    return {"id": tailored.id, "analysis_id": analysis_id, "status": "saved"}
+
+
 @router.post("/analyses/{analysis_id}/export")
 @router.get("/analyses/{analysis_id}/export")
 def export_tailored_resume(
@@ -416,4 +435,6 @@ def export_tailored_resume(
     if not analysis:
         raise HTTPException(status_code=404, detail="Analysis not found")
 
-    return _build_export_response(analysis.resume.parsed, analysis.jd.company, format)
+    tailored = db.query(TailoredResume).filter(TailoredResume.analysis_id == analysis_id).first()
+    resume_content = tailored.content if (tailored and tailored.content) else analysis.resume.parsed
+    return _build_export_response(resume_content, analysis.jd.company, format)

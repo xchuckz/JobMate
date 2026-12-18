@@ -1,6 +1,7 @@
 import datetime
 from fastapi import APIRouter, Depends, HTTPException, status, Request, Response
 from sqlalchemy.orm import Session
+from ..config import settings
 from ..database import get_db
 from ..models import User, RefreshToken
 from ..schemas import (
@@ -22,23 +23,48 @@ from ..security import (
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
-# In-memory IP attempt counter for login rate limiting (FR-AUTH-6: 5 attempts/min)
-_login_attempts: dict[str, list[float]] = {}
+# Distributed Valkey/Redis rate-limit counter with local in-memory fallback (FR-AUTH-6: 5 attempts/min)
+_login_attempts_fallback: dict[str, list[float]] = {}
+try:
+    import redis as _redis_mod
+
+    _rl_redis = _redis_mod.Redis.from_url(
+        settings.redis_url, decode_responses=True, socket_connect_timeout=0.3, socket_timeout=0.5
+    )
+    _rl_redis.ping()
+except Exception:
+    _rl_redis = None
 
 
 def check_login_rate_limit(request: Request):
     client_ip = request.client.host if request.client else "127.0.0.1"
+    if _rl_redis is not None:
+        try:
+            key = f"login_rl:{client_ip}"
+            pipe = _rl_redis.pipeline()
+            pipe.incr(key)
+            pipe.expire(key, 60)
+            count, _ = pipe.execute()
+            if int(count) > 5:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Too many login attempts. Please wait 1 minute before trying again.",
+                )
+            return
+        except HTTPException:
+            raise
+        except Exception:
+            pass
+
     now = datetime.datetime.now().timestamp()
-    attempts = _login_attempts.get(client_ip, [])
-    # Keep attempts from last 60 seconds
-    attempts = [t for t in attempts if now - t < 60]
-    _login_attempts[client_ip] = attempts
+    attempts = [t for t in _login_attempts_fallback.get(client_ip, []) if now - t < 60]
+    _login_attempts_fallback[client_ip] = attempts
     if len(attempts) >= 5:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many login attempts. Please wait 1 minute before trying again.",
         )
-    _login_attempts[client_ip].append(now)
+    _login_attempts_fallback[client_ip].append(now)
 
 
 def get_current_user(credentials=Depends(security_bearer), db: Session = Depends(get_db)) -> User:
@@ -84,7 +110,7 @@ def register(req: UserRegisterRequest, response: Response, db: Session = Depends
         key="refresh_token",
         value=raw_refresh,
         httponly=True,
-        secure=False,  # Set to True in production HTTPS
+        secure=settings.cookie_secure,
         samesite="lax",
         max_age=7 * 24 * 3600,
     )
@@ -120,7 +146,7 @@ def login(
         key="refresh_token",
         value=raw_refresh,
         httponly=True,
-        secure=False,
+        secure=settings.cookie_secure,
         samesite="lax",
         max_age=7 * 24 * 3600,
     )
@@ -162,7 +188,7 @@ def refresh_token(request: Request, response: Response, db: Session = Depends(ge
         key="refresh_token",
         value=new_raw_refresh,
         httponly=True,
-        secure=False,
+        secure=settings.cookie_secure,
         samesite="lax",
         max_age=7 * 24 * 3600,
     )

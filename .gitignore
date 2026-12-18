@@ -16,6 +16,7 @@ __pycache__/
 .env
 .env.*
 !.env.example
+.dev_jwt_secret
 k8s/base/secrets.yaml
 k8s/overlays/*/secrets.yaml
 

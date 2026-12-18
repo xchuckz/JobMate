@@ -226,7 +226,10 @@ export default function ResumeLabView() {
 
       try {
         await api.updateResume(baseResume.id, updatedParsed);
-        setRewriteSuccess('Variant accepted and saved to your resume! Exports will now use this updated bullet.');
+        if (analysis?.id && analysis.resume_id === baseResume.id) {
+          await api.saveTailoredResume(analysis.id, updatedParsed);
+        }
+        setRewriteSuccess('Variant accepted and saved to your tailored resume! Exports will now use this updated bullet.');
       } catch (err) {
         setRewriteError(`Applied locally, but failed to persist: ${err.message}`);
       }

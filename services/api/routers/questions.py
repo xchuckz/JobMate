@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query
+from sqlalchemy import String, cast, or_
 from sqlalchemy.orm import Session
 from typing import Optional
 from ..database import get_db
@@ -17,33 +18,26 @@ def require_operator(user: User = Depends(get_current_user)) -> User:
 
 @router.get("/companies")
 def search_companies(q: str = Query("", min_length=0), db: Session = Depends(get_db)):
-    """Autocomplete company names (FR-CQ-4)."""
-    q_lower = q.lower().strip()
-    companies = db.query(Company).all()
-    results = []
-    for c in companies:
-        if not q_lower:
-            results.append({"id": c.id, "name": c.name, "sector": c.sector})
-            continue
-        # Check canonical name or aliases
-        if q_lower in c.name.lower() or any(q_lower in a.lower() for a in (c.aliases or [])):
-            results.append({"id": c.id, "name": c.name, "sector": c.sector})
-    return results[:15]
+    """Autocomplete company names using SQL filtering (FR-CQ-4)."""
+    q_clean = q.strip()
+    query = db.query(Company)
+    if q_clean:
+        pattern = f"%{q_clean}%"
+        query = query.filter(or_(Company.name.ilike(pattern), cast(Company.aliases, String).ilike(pattern)))
+    companies = query.limit(15).all()
+    return [{"id": c.id, "name": c.name, "sector": c.sector} for c in companies]
 
 
 @router.get("/roles")
 def search_roles(q: str = Query("", min_length=0), db: Session = Depends(get_db)):
-    """Autocomplete role titles (FR-CQ-4)."""
-    q_lower = q.lower().strip()
-    roles = db.query(Role).all()
-    results = []
-    for r in roles:
-        if not q_lower:
-            results.append({"id": r.id, "canonical_title": r.canonical_title, "level": r.level})
-            continue
-        if q_lower in r.canonical_title.lower() or any(q_lower in a.lower() for a in (r.aliases or [])):
-            results.append({"id": r.id, "canonical_title": r.canonical_title, "level": r.level})
-    return results[:15]
+    """Autocomplete role titles using SQL filtering (FR-CQ-4)."""
+    q_clean = q.strip()
+    query = db.query(Role)
+    if q_clean:
+        pattern = f"%{q_clean}%"
+        query = query.filter(or_(Role.canonical_title.ilike(pattern), cast(Role.aliases, String).ilike(pattern)))
+    roles = query.limit(15).all()
+    return [{"id": r.id, "canonical_title": r.canonical_title, "level": r.level} for r in roles]
 
 
 @router.get("/questions")

@@ -180,7 +180,18 @@ def test_resume_rewrite_cover_letter_and_exports():
             assert "Alex Rivera" in cl_data["letter"]
             assert "FinPay" in cl_data["letter"] or "payment settlement" in cl_data["letter"]
 
-            # 3. Real PDF and DOCX export via both POST and GET
+            # 3. TailoredResume persistence + export returns tailored content
+            tailor_payload = dict(resume.parsed)
+            tailor_payload["summary"] = "Tailored Summary Specifically For Stripe Senior API Role."
+            tailor_res = client.post(f"/api/v1/analyses/{analysis.id}/tailor", json=tailor_payload, headers=headers)
+            assert tailor_res.status_code == 200
+            assert tailor_res.json()["status"] == "saved"
+
+            html_tailored = client.post(f"/api/v1/analyses/{analysis.id}/export?format=html", headers=headers)
+            assert html_tailored.status_code == 200
+            assert "Tailored Summary Specifically For Stripe Senior API Role." in html_tailored.text
+
+            # 4. Real PDF and DOCX export via both POST and GET
             pdf_res = client.post(f"/api/v1/analyses/{analysis.id}/export?format=pdf", headers=headers)
             assert pdf_res.status_code == 200
             assert pdf_res.headers["content-type"].startswith("application/pdf")
